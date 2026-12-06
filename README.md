@@ -95,6 +95,31 @@ Open http://localhost:4200, type a comment, and click **Run local prediction**.
 
 **Terminal 3** is for tests and Git.
 
+## Run with Docker Compose
+
+From the repository root, with Docker Desktop running:
+
+```sh
+docker compose up --build --wait
+docker compose ps
+```
+
+Open http://localhost:4200, select the example about being proud and happy,
+and click **Run local prediction**. The expected result is **Positive**.
+You can also verify the health and prediction routes through the frontend proxy:
+
+```sh
+curl -fsS http://localhost:4200/api/health
+curl -fsS http://localhost:4200/api/predict -H "Content-Type: application/json" --data-binary @backend/test_payload.json
+```
+
+Compose publishes the Angular dashboard on localhost port 4200. Nginx
+forwards `/api/health` and `/api/predict` to Flask over the Compose network.
+Flask listens on port 5000 inside its container. Before starting Compose, stop
+any Angular development server using port 4200.
+
+When finished, run `docker compose down` from the repository root.
+
 ## Tests
 
 ```powershell
@@ -126,6 +151,7 @@ Any of these return HTTP 400: a missing `text` field, extra fields, empty text, 
 - **`ci.yml`** runs on every push or PR to `main`:
   - backend job: structure tests, direct inference check and Flask API tests (the 2.5 MB model is committed, so CI runs the model tests)
   - frontend job: `npm ci`, unit tests, production build, and the `angular-build` artifact
+  - Docker job: `docker compose build` builds both application images on the GitHub-hosted runner.
 - **`pages.yml`** builds Angular with `--base-href /<repo-name>/` (read automatically) and deploys to GitHub Pages.
 
 ## Links
@@ -135,7 +161,7 @@ Any of these return HTTP 400: a missing `text` field, extra fields, empty text, 
 
 ## Deployment limitations
 
-GitHub Pages hosts **only the static Angular files**. It cannot run Python, Flask or the model. On Pages, the form still renders, but the predict button is disabled and a notice explains why. Live predictions work only when Flask and Angular run locally. Public live predictions would need a separately hosted HTTPS backend.
+GitHub Pages hosts **only the static Angular files**. It cannot run Python, Flask or the model. On Pages, the form still renders, but the predict button is disabled and a notice explains why. Live predictions are available through the local development setup or Docker Compose. Public live predictions would need a separately hosted HTTPS backend.
 
 ## Ethics and limitations
 

@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!app.py
+!inference.py
+!models/
+!models/model_bundle.joblib

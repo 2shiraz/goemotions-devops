@@ -44,3 +44,11 @@ jobs:
         with:
           name: angular-build
           path: frontend/dist/
+
+  docker-build:
+    name: Build Docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Angular and Flask images
+        run: docker compose build
