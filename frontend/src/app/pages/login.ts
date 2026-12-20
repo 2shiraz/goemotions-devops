@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessage } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink],
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card narrow">
@@ -14,13 +13,13 @@ import { AuthService } from '../core/auth.service';
       @if (expired) {
         <p class="notice">Your session expired. Please log in again.</p>
       }
-      <form (ngSubmit)="submit()">
+      <form novalidate (submit)="submit($event)">
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" required
-               [ngModel]="email()" (ngModelChange)="email.set($event)" />
+        <input #emailInput id="email" name="email" type="email" autocomplete="email" required
+               [value]="email()" (input)="email.set(emailInput.value)" />
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required
-               [ngModel]="password()" (ngModelChange)="password.set($event)" />
+        <input #passwordInput id="password" name="password" type="password" autocomplete="current-password" required
+               [value]="password()" (input)="password.set(passwordInput.value)" />
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
         }
@@ -41,7 +40,8 @@ export class LoginPage {
   readonly loading = signal(false);
   readonly error = signal('');
 
-  submit(): void {
+  submit(event?: Event): void {
+    event?.preventDefault();
     if (!this.email().trim() || !this.password()) {
       this.error.set('Enter your email and password.');
       return;

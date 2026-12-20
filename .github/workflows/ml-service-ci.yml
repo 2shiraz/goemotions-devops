@@ -1,0 +1,45 @@
+# Independent CI for the Python ML inference microservice.
+name: ML Service CI (Python)
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths:
+      - "ml-service/**"
+      - "dataset/sample_inputs.csv"
+      - ".github/workflows/ml-service-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "ml-service/**"
+      - "dataset/sample_inputs.csv"
+      - ".github/workflows/ml-service-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ml-service-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Model and API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ml-service/requirements.txt
+      - run: python -m pip install -r ml-service/requirements.txt
+      - name: Structure smoke tests
+        run: python -m pytest -q ml-service/tests/test_structure.py
+      - name: Inference matches the training notebook
+        run: python ml-service/test_pipeline.py
+      - name: Flask API tests
+        run: python -m pytest -q ml-service/tests/test_api.py
+      - name: Build ml-service image
+        run: docker build -t goemotions/ml-service:ci-${{ github.sha }} ml-service

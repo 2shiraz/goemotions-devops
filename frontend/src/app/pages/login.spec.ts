@@ -36,6 +36,24 @@ describe('LoginPage', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
 
+  it('uses what the user typed, even right after the page renders', () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const type = (selector: string, value: string) => {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('#email', 'typed@example.com');
+    type('#password', 'typed-secret');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+    const req = http.expectOne('/api/auth/login');
+    expect(req.request.body).toEqual({ email: 'typed@example.com', password: 'typed-secret' });
+    req.flush({ error: 'Invalid email or password' }, { status: 401, statusText: 'Unauthorized' });
+  });
+
   it('shows the error for wrong credentials', () => {
     const page = TestBed.createComponent(LoginPage).componentInstance;
     page.email.set('s@example.com');
