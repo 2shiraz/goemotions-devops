@@ -26,3 +26,4 @@ dataset/processed/goemotions_sentiment.csv
 
 # Local logs
 *.log
+!ansible/logs/*.log
