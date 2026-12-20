@@ -1,0 +1,85 @@
+---
+# Installs and verifies the same monitoring/diagnostic tools in every running
+# application container, in one run:
+#   htop       process monitor
+#   curl       HTTP diagnostics
+#   net-tools  netstat / ifconfig
+#
+# The containers use different base images (Alpine with apk, Debian with apt) and
+# the Alpine ones have no Python, so every task uses the "raw" module.
+# Idempotent: each package is checked first and only missing ones are installed,
+# so a second run reports changed=0.
+#
+#   cd ansible && ansible-playbook install_monitoring.yml
+
+- name: Install monitoring tools in all application containers
+  hosts: app_containers
+  gather_facts: false
+  vars:
+    monitoring_packages:
+      - htop
+      - curl
+      - net-tools
+
+  tasks:
+    - name: Detect the container's package manager
+      ansible.builtin.raw: |
+        if command -v apk >/dev/null 2>&1; then echo apk;
+        elif command -v apt-get >/dev/null 2>&1; then echo apt;
+        else echo unsupported; fi
+      register: pkg_mgr_result
+      changed_when: false
+
+    - name: Record the package manager
+      ansible.builtin.set_fact:
+        pkg_mgr: "{{ pkg_mgr_result.stdout | trim }}"
+
+    - name: Fail on an unsupported base image
+      ansible.builtin.fail:
+        msg: "No apk or apt-get in {{ inventory_hostname }}"
+      when: pkg_mgr == 'unsupported'
+
+    - name: Find packages that are not installed yet
+      ansible.builtin.raw: |
+        for p in {{ monitoring_packages | join(' ') }}; do
+          {% if pkg_mgr == 'apk' %}
+          apk info -e "$p" >/dev/null 2>&1 || echo "$p"
+          {% else %}
+          dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || echo "$p"
+          {% endif %}
+        done
+      register: missing_result
+      changed_when: false
+
+    - name: Record missing packages
+      ansible.builtin.set_fact:
+        missing_packages: "{{ missing_result.stdout_lines | map('trim') | select | list }}"
+
+    - name: Install missing packages (Alpine / apk)
+      ansible.builtin.raw: "apk add --no-cache {{ missing_packages | join(' ') }}"
+      when: pkg_mgr == 'apk' and missing_packages | length > 0
+
+    - name: Install missing packages (Debian / apt)
+      ansible.builtin.raw: |
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends {{ missing_packages | join(' ') }}
+        rm -rf /var/lib/apt/lists/*
+      when: pkg_mgr == 'apt' and missing_packages | length > 0
+
+    - name: Verify the tools run
+      ansible.builtin.raw: |
+        set -e
+        htop --version | head -n 1
+        curl --version | head -n 1
+        netstat --version 2>&1 | head -n 1
+        echo "listening sockets: $(netstat -tln 2>/dev/null | tail -n +3 | wc -l)"
+      register: verify_result
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "container: {{ inventory_hostname }} ({{ pkg_mgr }})"
+          - "installed this run: {{ missing_packages | join(', ') if missing_packages else 'nothing (already present)' }}"
+          - "{{ verify_result.stdout_lines }}"
