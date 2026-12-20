@@ -1,0 +1,14 @@
+# Only the Dockerfile's COPY sources are needed in the build context.
+vendor/
+var/
+build/
+tests/
+.phpunit.cache/
+.phpunit.result.cache
+phpunit.xml
+phpstan.neon
+.env
+.env.*
+*.sqlite
+*.log
+.DS_Store
