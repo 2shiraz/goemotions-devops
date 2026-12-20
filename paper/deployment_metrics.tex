@@ -1,0 +1,23 @@
+%% Values measured on the live deployment (2026-12-20) and in CI.
+%% Raw output: docs/ec2-docker-status.txt, ansible/logs/ec2-run.log
+\newcommand{\eRegion}{ap-southeast-2 (Sydney)}
+\newcommand{\eInstance}{t3.micro}
+\newcommand{\eCountApi}{38}
+\newcommand{\eCountUi}{4}
+\newcommand{\eCountPhpunit}{36}
+\newcommand{\eCountVitest}{19}
+\newcommand{\eSizeFe}{93\,MB}
+\newcommand{\eSizePhp}{136\,MB}
+\newcommand{\eSizeMl}{584\,MB}
+\newcommand{\eMemFe}{8\,MiB}
+\newcommand{\eMemPhp}{24\,MiB}
+\newcommand{\eMemMl}{101\,MiB}
+%% Full prediction path measured on the instance (frontend proxy -> PHP -> ML -> SQLite)
+\newcommand{\eLatMedian}{17.7\,ms}
+\newcommand{\eLatPninety}{62\,ms}
+\newcommand{\eLatN}{100}
+\newcommand{\eHealthMedian}{5.8\,ms}
+%% Same requests from a client in Pakistan over the public Internet
+\newcommand{\ePubLatMedian}{404\,ms}
+\newcommand{\ePubLatPninety}{548\,ms}
+\newcommand{\ePubHealthMedian}{396\,ms}
