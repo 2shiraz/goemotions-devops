@@ -1,25 +1,7 @@
-// Raw input schema for the GoEmotions sentiment model.
-// The model takes ONE raw text field; cleaning + TF-IDF happen in Flask
-// using the fitted objects saved from notebooks/Devops_Lab1.ipynb.
-export type Feature = {
-  name: string;
-  label: string;
-  kind: 'text';
-  required: boolean;
-  maxLength: number;
-  placeholder?: string;
-};
-
-export const FEATURES: Feature[] = [
-  {
-    name: 'text',
-    label: 'Comment text',
-    kind: 'text',
-    required: true,
-    maxLength: 5000,
-    placeholder: 'e.g. I am extremely proud and happy about this result!',
-  },
-];
+// Raw input schema for the GoEmotions sentiment model: ONE raw text field.
+// Cleaning and TF-IDF happen in ml-service with the fitted objects saved from
+// notebooks/Devops_Lab1.ipynb. The PHP API validates the same limit.
+export const TEXT_MAX_LENGTH = 5000;
 
 export const CLASSES = ['Positive', 'Negative', 'Neutral', 'Ambiguous'] as const;
 
