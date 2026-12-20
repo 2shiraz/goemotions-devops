@@ -1,0 +1,62 @@
+{
+  "validation_rows": 31599,
+  "train_rows": 125267,
+  "results": [
+    {
+      "setting": "Full model (1-2 grams, 60k, sublinear, balanced, light_v1)",
+      "macro_f1": 0.52500304445446,
+      "accuracy": 0.5581822209563594,
+      "ambiguous_f1": 0.4002106371774618,
+      "n_features": 60000
+    },
+    {
+      "setting": "Unigrams only",
+      "macro_f1": 0.5101039247053805,
+      "accuracy": 0.550333871325042,
+      "ambiguous_f1": 0.3412396802516053,
+      "n_features": 22791
+    },
+    {
+      "setting": "Uni- to trigrams",
+      "macro_f1": 0.5240102351331848,
+      "accuracy": 0.5568530649704104,
+      "ambiguous_f1": 0.40507004669779856,
+      "n_features": 60000
+    },
+    {
+      "setting": "20k features",
+      "macro_f1": 0.5187346142061926,
+      "accuracy": 0.5507136301781702,
+      "ambiguous_f1": 0.39353661714881416,
+      "n_features": 20000
+    },
+    {
+      "setting": "120k features",
+      "macro_f1": 0.5235532634246806,
+      "accuracy": 0.5571378841102567,
+      "ambiguous_f1": 0.3995754842133192,
+      "n_features": 120000
+    },
+    {
+      "setting": "Raw term frequency (no sublinear tf)",
+      "macro_f1": 0.5261820188960121,
+      "accuracy": 0.5592582043735561,
+      "ambiguous_f1": 0.4007905138339921,
+      "n_features": 60000
+    },
+    {
+      "setting": "No class weighting",
+      "macro_f1": 0.508900365959095,
+      "accuracy": 0.5660305705876768,
+      "ambiguous_f1": 0.32088799192734613,
+      "n_features": 60000
+    },
+    {
+      "setting": "No text cleaning (raw text)",
+      "macro_f1": 0.5256446187636217,
+      "accuracy": 0.5589417386626159,
+      "ambiguous_f1": 0.39994734070563454,
+      "n_features": 60000
+    }
+  ]
+}

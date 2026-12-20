@@ -1,0 +1,28 @@
+[19:38:15] 195928 rows, 57810 comments, classes ['Ambiguous', 'Negative', 'Neutral', 'Positive']
+[19:38:15] grouped split {'train_rows': 156866, 'test_rows': 39062, 'train_comments': 46248, 'test_comments': 11562, 'comment_overlap': 0}
+[19:38:17] iter1 Majority class: macroF1=0.1350 acc=0.3699 (0.0s)
+[19:38:17] iter1 Multinomial NB: macroF1=0.4587 acc=0.5196 (0.0s)
+[19:38:18] iter1 Logistic Regression: macroF1=0.5379 acc=0.5644 (1.2s)
+[19:38:22] iter1 Linear SVM: macroF1=0.5398 acc=0.5718 (3.4s)
+[19:38:23] iter1 bootstrap SVM-LR {'mean_diff': 0.001904180210691638, 'ci95_low': -0.0021747444180286375, 'ci95_high': 0.005917154939896682, 'share_diff_gt_0': 0.837, 'n_boot': 1000}
+[19:38:40] iter2 fold 1/3 done
+[19:38:55] iter2 fold 2/3 done
+[19:39:11] iter2 fold 3/3 done
+[19:39:11] iter2 {"Linear SVM": {"0.01": {"mean": 0.5190987344497134, "std": 0.0012863272672624952}, "0.05": {"mean": 0.5317194748575903, "std": 0.0021992562629988104}, "0.1": {"mean": 0.5297565463230556, "std": 0.003781105284974455}, "0.5": {"mean": 0.5083441132772855, "std": 0.0035539817884722843}, "1.0": {"mean": 0.49555657449883334, "std": 0.003470478673421038}}, "Logistic Regression": {"0.05": {"mean": 0.5093099852441948, "std": 0.001961869942151974}, "0.1": {"mean": 0.5189371414868778, "std": 0.0014284630065742334}, "0.25": {"mean": 0.5274715395106138, "std": 0.0018227323829341899}, "0.5": {"mean": 0.5292850790789548, "std": 0.0023444395331643233}, "1.0": {"mean": 0.5274881176025509, "std": 0.0017284158661504518}}}
+[19:39:15] iter3 Full model (1-2 grams, 60k, sublinear, balanced, light_v1): 0.5250
+[19:39:17] iter3 Unigrams only: 0.5101
+[19:39:21] iter3 Uni- to trigrams: 0.5240
+[19:39:24] iter3 20k features: 0.5187
+[19:39:28] iter3 120k features: 0.5236
+[19:39:31] iter3 Raw term frequency (no sublinear tf): 0.5262
+[19:39:35] iter3 No class weighting: 0.5089
+[19:39:38] iter3 No text cleaning (raw text): 0.5256
+[19:40:05] iter4 Logistic Regression: row-split macroF1=0.5573 vs grouped 0.5379
+[19:40:07] iter4 Linear SVM: row-split macroF1=0.5718 vs grouped 0.5398
+[19:40:09] curve 0.05: rows=7839 macroF1=0.4546
+[19:40:14] curve 0.10: rows=15799 macroF1=0.4834
+[19:40:23] curve 0.25: rows=39266 macroF1=0.5122
+[19:40:44] curve 0.50: rows=78332 macroF1=0.5293
+[19:41:19] curve 0.75: rows=117409 macroF1=0.5370
+[19:42:07] curve 1.00: rows=156866 macroF1=0.5398
+[19:42:09] done

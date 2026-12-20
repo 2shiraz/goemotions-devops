@@ -6,6 +6,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{multirow}
 \usepackage{xcolor}
 \usepackage{tikz}
@@ -15,6 +16,8 @@
 \lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,columns=fullflexible,frame=single,framerule=0.3pt}
 
 \input{deployment_metrics}
+\input{generated/results_macros}
+\makeatletter\newcommand{\tablebody}[1]{\@@input generated/#1.tex }\makeatother
 
 \journal{Machine Learning with Applications}
 
@@ -31,297 +34,25 @@
             country={Pakistan}}
 
 \begin{abstract}
-Research on emotion recognition for the GoEmotions corpus has concentrated on raising offline scores with ever larger models, while evaluation leakage, deployment and reproducibility are rarely addressed. This paper presents an end-to-end system that takes a lightweight sentiment classifier from a research notebook to a publicly reachable cloud service under automated quality control. The 28 GoEmotions emotions are mapped to four sentiment groups (Positive, Negative, Neutral and Ambiguous), and the model is evaluated with a split grouped by comment identifier, so that no comment rated by several annotators appears in both training and test data. A TF-IDF representation with a class-balanced linear support vector machine reaches an accuracy of 0.572, a macro F1 of 0.540 and a macro one-vs-rest AUC of 0.795 on 39{,}062 held-out annotations. The model is served by a Python inference microservice behind a PHP REST API that manages users, sessions and stored prediction records, and an Angular client. Each tier is built as a versioned Docker image and orchestrated with Docker Compose; independent, path-filtered GitHub Actions pipelines validate each tier, and a combined pipeline starts the complete stack and runs \eCountApi{} API and \eCountUi{} browser end-to-end assertions before any deployment to Amazon EC2 is allowed. Ansible installs and verifies diagnostic tooling in every running container idempotently. All code, data, pipelines and this manuscript are released together, so that every reported number can be regenerated from a single repository.
+Research on emotion recognition for the GoEmotions corpus has concentrated on raising offline scores with ever larger models, while evaluation leakage, statistical validation, deployment and reproducibility are rarely addressed. This paper presents a four-class sentiment classifier (Positive, Negative, Neutral, Ambiguous) for the 195{,}928 usable rater annotations of GoEmotions and takes it from a research notebook to a publicly reachable cloud service under automated quality control. Because each comment is annotated by several raters, the data are partitioned by comment identifier, and a dedicated experiment shows that a row-level split would inflate the macro F1 of the same linear SVM by \rLeakSvmDelta{}, since \rLeakSeen{} of row-level test rows belong to comments seen in training. A four-iteration study compares a majority baseline, multinomial naive Bayes, logistic regression and a linear support vector machine over TF-IDF unigrams and bigrams, selects regularisation by grouped cross-validation, isolates each pipeline decision through ablations, and justifies the use of the full corpus with a learning curve that has not saturated. The deployed class-balanced linear SVM reaches an accuracy of \rDepAcc{}, a macro F1 of \rDepMacroFone{} and a macro one-vs-rest AUC of \rDepAuc{} on 39{,}062 held-out annotations; a grouped bootstrap shows that its advantage over logistic regression in macro F1 is not statistically significant, and class weighting and bigram features are the decisions that matter most. The model is served by a Python microservice behind a PHP REST API with an Angular client, packaged as versioned Docker images, validated by independent per-tier GitHub Actions pipelines and a combined end-to-end gate that blocks deployment to Amazon EC2 on any failed assertion, and configured with Ansible. All data, code, experiments, pipelines and this manuscript are released in one repository.
 \end{abstract}
 
 \begin{keyword}
-Emotion recognition \sep GoEmotions \sep Data leakage \sep MLOps \sep Continuous integration \sep Docker \sep Reproducibility
+Emotion recognition \sep GoEmotions \sep Sentiment analysis \sep Data leakage \sep Linear SVM \sep MLOps \sep Continuous integration \sep Reproducibility
 \end{keyword}
 
 \end{frontmatter}
 
-%% ---------------------------------------------------------------------------
-\section{Introduction}
-\label{sec:intro}
-
-Fine-grained emotion recognition in short social media texts supports applications such as content moderation, customer feedback analysis and conversational agents. The GoEmotions dataset~\cite{demszky2020goemotions} is the largest manually annotated corpus for this task: 58{,}011 English Reddit comments labelled with 27 emotions plus \emph{neutral} by three to five raters each. Recent studies improve the original benchmark with transformer fine-tuning, data augmentation and large language models~\cite{wang2024llmgoemotions,harutyunyan2026finegrained,guntumadugu2025emotiaug,goemotions2024multilabel}.
-
-These studies share three gaps. First, they remain research artefacts: none exposes the model through an interface, tests it continuously or deploys it~\cite{sculley2015hidden,kreuzberger2023mlops}. Second, because each comment appears once per rater, a split by annotation row can place the same text in both training and test sets, a form of leakage that inflates scores~\cite{kaufman2012leakage}. Third, reported numbers are hard to reproduce, a problem documented across machine learning research~\cite{gundersen2018reproducibility,pineau2021improving}.
-
-This work addresses these gaps with a deliberately lightweight model and an engineering pipeline around it. Its contributions are:
-\begin{enumerate}
-  \item a leakage-safe evaluation protocol for GoEmotions that splits by comment identifier and is kept as an automated test (zero identifier overlap);
-  \item a four-class sentiment model (TF-IDF with a class-balanced linear SVM) that is cheap to train and serve, with results reported per class;
-  \item a three-tier architecture in which a PHP API orchestrates users, sessions, stored records and calls to a Python inference microservice, consumed by an Angular client;
-  \item a delivery pipeline with independent per-tier continuous integration, a combined end-to-end quality gate that blocks deployment on any failed assertion, live deployment on Amazon EC2 and idempotent container configuration with Ansible;
-  \item a single public repository from which the dataset, model, system and manuscript can be rebuilt.
-\end{enumerate}
-
-Section~\ref{sec:related} reviews related work, Section~\ref{sec:data} describes the dataset and Section~\ref{sec:method} the model. Section~\ref{sec:system} details the architecture, DevOps pipeline and reproducibility measures. Section~\ref{sec:results} reports results, Section~\ref{sec:discussion} discusses limitations and Section~\ref{sec:conclusion} concludes.
-
-%% ---------------------------------------------------------------------------
-\section{Related work}
-\label{sec:related}
-
-\paragraph{Emotion recognition on GoEmotions} Demszky et al.~\cite{demszky2020goemotions} introduced the corpus and a BERT~\cite{devlin2019bert} baseline with a macro F1 of 0.46 over 28 labels, and also proposed a sentiment grouping and an Ekman~\cite{ekman1992basic} grouping of the emotions. Wang et al.~\cite{wang2024llmgoemotions} raised macro F1 from 0.46 to 0.52 with data augmentation and transfer learning, observing that augmenting only minority classes helps. Harutyunyan and Kumar~\cite{harutyunyan2026finegrained} compared logistic regression, BiLSTM and BERT, finding BERT best (macro F1 0.49) and leaving per-class threshold tuning as future work. Guntumadugu~\cite{guntumadugu2025emotiaug} generated minority-class samples with a large language model, improving macro F1 from 0.282 to 0.323 at a considerable computational cost. A further study applies deep multi-label classification with class balancing~\cite{goemotions2024multilabel}. All of these works evaluate offline only.
-
-\paragraph{Leakage and reproducibility} Kaufman et al.~\cite{kaufman2012leakage} formalise leakage as information in training data that would not be available at prediction time; duplicated items across splits are a common case. Gundersen and Kjensmo~\cite{gundersen2018reproducibility} and Pineau et al.~\cite{pineau2021improving} show that most machine learning publications cannot be reproduced from the material released with them, and recommend releasing code, data and environments.
-
-\paragraph{MLOps and continuous delivery} Sculley et al.~\cite{sculley2015hidden} show that the model is a small part of a production machine learning system. Kreuzberger et al.~\cite{kreuzberger2023mlops} define MLOps as the combination of continuous integration, delivery and deployment with model management. Shahin et al.~\cite{shahin2017continuous} survey continuous practices and highlight automated testing as the foundation of safe deployment. Containers provide consistent environments for development, deployment~\cite{merkel2014docker} and reproducible research~\cite{boettiger2015docker}.
-
-%% ---------------------------------------------------------------------------
-\section{Dataset and preprocessing}
-\label{sec:data}
-
-The raw corpus (CSV mirror of~\cite{demszky2020goemotions}) has 211{,}225 annotation rows and 37 columns: the comment text and identifier, author, subreddit, thread identifiers, timestamp, rater identifier, an \emph{example\_very\_unclear} flag and 28 binary emotion columns. It covers 58{,}011 unique comments.
-
-Preprocessing follows the training notebook and is reproduced by \texttt{dataset/scripts/preprocess.py}:
-\begin{enumerate}
-  \item rows flagged \emph{example\_very\_unclear} and rows without any emotion label are removed;
-  \item text is cleaned (HTML unescaping, URLs replaced by a \texttt{URL} token, user mentions by \texttt{USER}, whitespace collapsed);
-  \item the 28 emotions are summed into four groups following the sentiment hierarchy of~\cite{demszky2020goemotions}: Positive (12 emotions), Negative (11), Ambiguous (confusion, curiosity, realization, surprise) and Neutral; the group with the highest count becomes the label and the 11{,}886 rows whose top groups tie are removed;
-  \item the remaining 195{,}928 rows are split 80/20 \emph{grouped by comment identifier}.
-\end{enumerate}
-Table~\ref{tab:classes} lists the resulting class distribution. Ambiguous is the minority class with 10.7\,\% of the rows. The author column is dropped from the processed data.
-
-\begin{table}[t]
-\centering
-\caption{Sentiment classes after preprocessing (195{,}928 annotations).}
-\label{tab:classes}
-\begin{tabular}{lrrp{62mm}}
-\toprule
-Class & Rows & Share & Emotions \\
-\midrule
-Positive  & 72{,}796 & 37.2\,\% & admiration, amusement, approval, caring, desire, \dots \\
-Neutral   & 55{,}298 & 28.2\,\% & neutral \\
-Negative  & 46{,}877 & 23.9\,\% & anger, annoyance, disappointment, disgust, fear, \dots \\
-Ambiguous & 20{,}957 & 10.7\,\% & confusion, curiosity, realization, surprise \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Leakage-safe split} Each comment occurs once per rater, so a random row split would put most test comments into the training set as well. Using scikit-learn's \texttt{GroupShuffleSplit} with the comment identifier as the group (seed 42) yields 156{,}866 training rows (46{,}248 comments) and 39{,}062 test rows (11{,}562 comments) with an identifier overlap of zero. The overlap check is part of the repository's automated tests.
-
-%% ---------------------------------------------------------------------------
-\section{Model}
-\label{sec:method}
-
-Cleaned text is vectorised with TF-IDF~\cite{salton1988term} over word unigrams and bigrams (minimum document frequency 3, maximum 0.98, 60{,}000 features, sublinear term frequency, accent stripping). Two class-balanced linear classifiers were trained on the same features: one-vs-rest logistic regression ($C=0.25$, liblinear solver~\cite{fan2008liblinear}) and a linear support vector machine~\cite{cortes1995support} ($C=0.1$). Both were implemented with scikit-learn 1.6.1~\cite{pedregosa2011sklearn}. The linear SVM was selected for deployment because it achieved the higher macro F1 (Section~\ref{sec:results}).
-
-The fitted vectoriser, classifier and label encoder are stored in one bundle together with the name of the cleaning procedure. The inference service refuses a bundle whose cleaning version differs from its own, so training and serving cannot silently diverge. Because the linear SVM has no calibrated probabilities, the service returns the signed decision score of each class and labels them as such in the interface.
-
-%% ---------------------------------------------------------------------------
-\section{System architecture, DevOps pipeline and reproducibility}
-\label{sec:system}
-
-\subsection{Architecture}
-
-Figure~\ref{fig:architecture} shows the deployed system. Three containers share one user-defined Docker bridge network. The browser loads the Angular single-page application from an Nginx container, which also forwards \texttt{/api/} requests to the PHP service, so the user interface and API share an origin. The PHP service publishes a second port for direct access, where Cross-Origin Resource Sharing (CORS) is enforced with an allow-list read from the environment. The Python inference service has no published port and is reachable only by the PHP service.
-
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[
-  node distance=6mm and 5mm,
-  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=12mm, text width=23mm, fill=white},
-  arr/.style={-{Stealth[length=2mm]}, thick},
-  lbl/.style={font=\scriptsize, align=center}
-]
-\node[box, fill=gray!10] (user) {Browser\\(public Internet)};
-\node[box, right=of user] (fe) {\textbf{frontend}\\Angular 22 + Nginx\\port 80};
-\node[box, right=of fe] (php) {\textbf{backend-php}\\PHP 8.4, Slim 4\\PHP-FPM + Nginx\\port 8080};
-\node[box, right=of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask\\Gunicorn, scikit-learn\\internal :5000};
-\node[box, below=10mm of php, fill=gray!10] (db) {SQLite volume\\users, tokens,\\predictions};
-\node[box, below=10mm of ml, fill=gray!10] (model) {Model bundle\\TF-IDF + LinearSVC};
-\draw[arr] (user) -- node[lbl, above]{HTTP} (fe);
-\draw[arr] (fe) -- node[lbl, above]{/api/*} (php);
-\draw[arr] (php) -- node[lbl, above]{POST\\/predict} (ml);
-\draw[arr] (php) -- (db);
-\draw[arr] (ml) -- (model);
-\begin{scope}[on background layer]
-\node[draw, dashed, rounded corners, inner sep=3mm, fit=(fe)(php)(ml)(db)(model), label={[font=\scriptsize]below:Docker bridge network \texttt{goemotions-net} on Amazon EC2}] {};
-\end{scope}
-\end{tikzpicture}
-\caption{Deployed architecture. Only the frontend and PHP ports are published; the inference service is internal.}
-\label{fig:architecture}
-\end{figure}
-
-\paragraph{PHP API} The PHP tier (Slim~4, PDO with SQLite) owns all application logic. It registers users with salted password hashes, issues opaque 256-bit bearer tokens of which only a SHA-256 hash is stored, lists a catalogue of the four sentiment classes, and handles predictions: it validates the input (a single non-empty text of at most 5{,}000 characters), calls the inference service, stores the result as a record owned by the user and returns it. Users can list and open only their own records. Malformed input yields HTTP 400 or 422, missing authentication 401, and an unavailable inference service 502, in which case nothing is stored.
-
-\paragraph{Inference service} The Python tier loads the model bundle once per Gunicorn worker and exposes \texttt{/health} and \texttt{/predict}. It repeats the exact cleaning function used in training.
-
-\paragraph{Client} The Angular client provides registration and login, a prediction form with the per-class decision scores, a history list with a detail view and the class catalogue. An HTTP interceptor attaches the token to API calls and returns the user to the login page when a session expires. The API base URL is read at start-up from a configuration file that the container writes from an environment variable, so one image serves every environment.
-
-\subsection{Containerisation}
-
-Each tier has its own Dockerfile and \texttt{.dockerignore}. The PHP image installs production Composer dependencies in a separate build stage and runs PHP-FPM with Nginx on Alpine Linux; the frontend image builds the Angular bundle with Node.js and serves it from Nginx; the inference image runs as an unprivileged user. Every image is tagged with the semantic version from the environment file (\texttt{v1.0.0}) and with \texttt{latest}. A single \texttt{compose.yaml} declares the services, the bridge network, a named volume for the database, health checks and start-up ordering (inference service, then PHP, then frontend). All runtime settings (published ports, API URL, allowed origins, token lifetime, worker count) come from a \texttt{.env} file whose template is versioned; secrets are never committed. The whole platform is built and started with \texttt{docker compose up -d --build}.
-
-\subsection{Continuous integration and the end-to-end quality gate}
-
-The repository is a monorepo with \texttt{main}, \texttt{develop} and \texttt{feature/*} branches. Table~\ref{tab:pipelines} lists the GitHub Actions workflows. The per-tier workflows are path-filtered: a change to \texttt{backend-php/} starts only the backend workflow, so a failure in one tier is reported in isolation and never marks another tier as passed or failed.
-
-\begin{table}[t]
-\centering
-\caption{GitHub Actions workflows.}
-\label{tab:pipelines}
-\scriptsize
-\begin{tabular}{p{27mm}p{19mm}p{68mm}}
-\toprule
-Workflow & Trigger paths & Steps \\
-\midrule
-\texttt{backend-ci.yml} & \texttt{backend-php/**} & PHP 8.4 setup; \texttt{composer validate} and \texttt{install}; \texttt{php -l} on every file; PHPStan level 8; PHPUnit (\eCountPhpunit{} tests) with JUnit report; production artefact; Docker image build \\
-\texttt{frontend-ci.yml} & \texttt{frontend/**} & Node.js 24; \texttt{npm ci}; ESLint with angular-eslint; TypeScript check; Vitest unit tests (\eCountVitest{}); production build artefact; Docker image build \\
-\texttt{ml-service-ci.yml} & \texttt{ml-service/**} & Python 3.12; structure tests; inference parity with the training notebook; Flask API tests; Docker image build \\
-\texttt{integration-e2e.yml} & all code & \texttt{docker compose up --build --wait}; \eCountApi{} API assertions with curl; \eCountUi{} Playwright browser tests with screenshots; then the deployment job, which depends on the test job \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The combined workflow is the quality gate. It starts all containers exactly as in production and runs two suites. The API suite checks the served user interface and generated configuration, the health of every tier, the class catalogue, registration and login (including duplicate and invalid input), predictions for reference sentences whose labels match the notebook, record listing and details, isolation between users, CORS preflight behaviour and token revocation. The browser suite registers a user, submits two comments, verifies the predicted labels, opens the history and a record, and logs out and in again. The deployment job declares a dependency on the test job, so any failed assertion blocks deployment.
-
-\subsection{Cloud deployment on Amazon EC2}
-
-Table~\ref{tab:deployment} summarises the deployment. A one-time script installs Docker Engine, the Compose plugin and Ansible from the official repositories, adds a swap file, clones the repository, writes the instance's public address into the CORS allow-list and starts the stack. The security group admits only SSH from the maintainer's address and HTTP/HTTPS from anywhere; the PHP port is not exposed publicly, because the browser reaches the API through the frontend.
-
-\begin{table}[t]
-\centering
-\caption{Deployment on Amazon EC2 and measured characteristics.}
-\label{tab:deployment}
-\footnotesize
-\begin{tabular}{p{40mm}p{78mm}}
-\toprule
-Item & Value \\
-\midrule
-Region / instance type & \eRegion{} / \eInstance{} (2 vCPU, 1 GiB RAM, 20 GiB gp3) \\
-Operating system & Ubuntu Server 24.04 LTS \\
-Inbound rules & 22/TCP (single /32 address), 80/TCP and 443/TCP (0.0.0.0/0) \\
-Images (v1.0.0) & frontend \eSizeFe{}, backend-php \eSizePhp{}, ml-service \eSizeMl{} \\
-Memory in use (idle) & frontend \eMemFe{}, backend-php \eMemPhp{}, ml-service \eMemMl{} \\
-Prediction latency on the instance & median \eLatMedian{}, 95th percentile \eLatPninety{} (\eLatN{} requests); health check \eHealthMedian{} \\
-Prediction latency from Pakistan & median \ePubLatMedian{}, 95th percentile \ePubLatPninety{} (50 requests); health check \ePubHealthMedian{} \\
-Inference workers & 1 Gunicorn worker (selected automatically for 1\,GiB RAM) \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Configuration management with Ansible}
-
-An inventory (\texttt{ansible/inventory.ini}) lists the three running containers and connects to them through the \texttt{community.docker.docker} plugin as root. The playbook \texttt{install\_monitoring.yml} installs and verifies \texttt{htop}, \texttt{curl} and \texttt{net-tools} in all of them in one run. Because the Alpine-based images contain no Python interpreter and the images use different package managers, every task uses the \texttt{raw} module: the playbook detects \texttt{apk} or \texttt{apt}, queries which packages are missing, installs only those, and runs each tool to verify it. The first run on fresh containers reports one change per container; a second run reports \texttt{changed=0}, confirming idempotence.
-
-\subsection{Reproducing this work}
-
-Everything needed is in one public repository: the raw dataset, preprocessing script and data dictionary; the training notebook and model bundle; the three services with their tests; the Compose file and environment template; the workflows; the Ansible inventory and playbook; the EC2 set-up script; and the \LaTeX{} source of this paper. The commands below rebuild the processed data and run the complete platform and its end-to-end tests.
-
-\begin{lstlisting}
-git clone https://github.com/2shiraz/goemotions-devops
-cd goemotions-devops
-git checkout develop
-python dataset/scripts/preprocess.py   # 195,928 rows
-cp .env.example .env
-docker compose up -d --build --wait    # all 3 services
-tests/e2e/api_e2e.sh                   # API E2E suite
-cd frontend && npm ci && npx playwright install chromium
-npx playwright test && cd ..
-(cd ansible && ansible-playbook install_monitoring.yml)
-\end{lstlisting}
-
-%% ---------------------------------------------------------------------------
-\section{Results}
-\label{sec:results}
-
-\subsection{Classification}
-
-Table~\ref{tab:overall} compares the two classifiers on the grouped test set. The linear SVM is slightly better on accuracy and macro F1 and was deployed; logistic regression generalises with a smaller train--test gap. Both models are far above the 0.25 macro F1 of a uniform guess and the 37\,\% accuracy of always predicting Positive.
-
-\begin{table}[t]
-\centering
-\caption{Overall results on the leakage-safe test set (39{,}062 annotations).}
-\label{tab:overall}
-\scriptsize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lcccccc}
-\toprule
-Model & Accuracy & Macro P & Macro R & Macro F1 & Weighted F1 & Macro AUC \\
-\midrule
-Logistic regression & 0.5644 & 0.5352 & \textbf{0.5517} & 0.5381 & 0.5718 & \textbf{0.7961} \\
-Linear SVM (deployed) & \textbf{0.5723} & \textbf{0.5354} & 0.5493 & \textbf{0.5403} & \textbf{0.5753} & 0.7947 \\
-\midrule
-\multicolumn{7}{l}{Train macro F1: 0.6247 (logistic regression), 0.6749 (linear SVM)} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Table~\ref{tab:perclass} shows the per-class results of the deployed model. Positive is recognised best (F1 0.71) and Ambiguous worst (F1 0.42), which reflects both its small share and the semantic overlap of surprise and curiosity with other groups. Figure~\ref{fig:confusion} shows that the most frequent confusions involve Neutral, consistent with the low agreement between raters on neutral comments reported in~\cite{demszky2020goemotions}.
-
-\begin{table}[t]
-\centering
-\caption{Per-class results of the deployed linear SVM.}
-\label{tab:perclass}
-\footnotesize
-\begin{tabular}{lcccr}
-\toprule
-Class & Precision & Recall & F1 & Support \\
-\midrule
-Positive  & 0.7303 & 0.6826 & 0.7056 & 14{,}448 \\
-Negative  & 0.5529 & 0.5876 & 0.5697 & 9{,}322 \\
-Neutral   & 0.4893 & 0.4533 & 0.4706 & 11{,}135 \\
-Ambiguous & 0.3692 & 0.4739 & 0.4150 & 4{,}157 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{figures/confusion_matrices.png}
-\caption{Confusion matrices of both classifiers on the grouped test set.}
-\label{fig:confusion}
-\end{figure}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{figures/roc_curves.png}
-\caption{One-vs-rest ROC curves of both classifiers.}
-\label{fig:roc}
-\end{figure}
-
-\subsection{Pipeline and deployment}
-
-All four workflows of Table~\ref{tab:pipelines} pass on the \texttt{develop} branch. Table~\ref{tab:tests} counts the automated checks. The API end-to-end suite confirms that the deployed system returns the same labels as the notebook for the reference sentences. The measured deployment characteristics are listed in Table~\ref{tab:deployment}: a prediction that passes the frontend proxy, the PHP API, the inference service and the database completes in a median of \eLatMedian{} on the instance, on one of the smallest general-purpose instance types; the three containers together use about 133\,MiB of memory. Seen from a client in Pakistan, the median is \ePubLatMedian{}, almost all of which is network round-trip time to the Sydney region, since a trivial health check takes \ePubHealthMedian{}. The model therefore needs no specialised hardware. The complete API suite also passes on the deployed instance, and the browser suite passes against its public address.
-
-\begin{table}[t]
-\centering
-\caption{Automated checks run by the pipelines.}
-\label{tab:tests}
-\footnotesize
-\begin{tabular}{lp{80mm}r}
-\toprule
-Tier & Suite & Checks \\
-\midrule
-backend-php & PHPUnit unit and feature tests (in-memory database, fake inference client) & \eCountPhpunit{} \\
-backend-php & PHPStan level 8 static analysis & all files \\
-frontend & Vitest unit tests (services, guards, interceptor, pages) & \eCountVitest{} \\
-ml-service & pytest API and structure tests, notebook parity check & 9 \\
-full stack & API end-to-end assertions (curl) & \eCountApi{} \\
-full stack & Browser end-to-end tests (Playwright) & \eCountUi{} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-%% ---------------------------------------------------------------------------
-\section{Discussion and limitations}
-\label{sec:discussion}
-
-The classifier is intentionally simple. Its macro F1 of 0.54 on four classes is not comparable with the 28-label scores of the related work, and a fine-tuned transformer would likely score higher. The contribution lies elsewhere: the evaluation cannot leak, every number can be regenerated, and the model is delivered behind tested interfaces at negligible cost. A lightweight linear model also allows cheap explanations, since each prediction decomposes into the weights of the n-grams it contains.
-
-Several limitations remain. The decision scores are not probabilities; calibration and per-class thresholds are future work. Packages installed by Ansible live in the containers' writable layers and must be reapplied after containers are recreated. SQLite suits a single instance but not horizontal scaling. The deployment uses HTTP; port 443 is open for a TLS certificate that a domain name would enable. Finally, GoEmotions consists of English Reddit comments, and the model inherits the biases of that source; its predictions are not suitable for decisions about individuals.
-
-%% ---------------------------------------------------------------------------
-\section{Conclusion}
-\label{sec:conclusion}
-
-This paper turned a GoEmotions sentiment classifier into a reproducible, continuously tested and publicly deployed three-tier system. A comment-grouped split removes evaluation leakage; independent per-tier pipelines and a combined end-to-end gate ensure that only a fully verified stack reaches Amazon EC2; and Ansible applies consistent tooling to every container. Future work will add probability calibration and per-class thresholds, an abstention option when raters disagree, minority-class augmentation for the Ambiguous group, per-prediction explanations in the interface, and a model-quality gate that fails the pipeline if macro F1 drops below the recorded baseline.
+\input{sections/introduction}
+\input{sections/related}
+\input{sections/methodology}
+\input{sections/experiments}
+\input{sections/results}
+\input{sections/system}
+\input{sections/discussion}
 
 \section*{Data and code availability}
-The dataset, code, pipelines, deployment scripts and \LaTeX{} source are available at \url{https://github.com/2shiraz/goemotions-devops} (branch \texttt{develop}). GoEmotions is released by Google Research under the Apache 2.0 licence.
+The dataset, preprocessing and experiment scripts, results, system source code, pipelines, deployment scripts and the \LaTeX{} source of this paper are available at \url{https://github.com/2shiraz/goemotions-devops} (branch \texttt{develop}). GoEmotions is released by Google Research under the Apache 2.0 licence.
 
 \section*{Declaration of competing interest}
 The author declares no competing financial interests or personal relationships that could have influenced the work reported in this paper.

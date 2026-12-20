@@ -1,0 +1,44 @@
+[
+  {
+    "fraction": 0.05,
+    "train_comments": 2312,
+    "train_rows": 7839,
+    "test_macro_f1": 0.45455289846448116,
+    "test_accuracy": 0.49549434232758177
+  },
+  {
+    "fraction": 0.1,
+    "train_comments": 4625,
+    "train_rows": 15799,
+    "test_macro_f1": 0.48338518638107286,
+    "test_accuracy": 0.52081306640725
+  },
+  {
+    "fraction": 0.25,
+    "train_comments": 11562,
+    "train_rows": 39266,
+    "test_macro_f1": 0.5121867998936921,
+    "test_accuracy": 0.5472582049050227
+  },
+  {
+    "fraction": 0.5,
+    "train_comments": 23124,
+    "train_rows": 78332,
+    "test_macro_f1": 0.5292562585533858,
+    "test_accuracy": 0.5623623982386975
+  },
+  {
+    "fraction": 0.75,
+    "train_comments": 34686,
+    "train_rows": 117409,
+    "test_macro_f1": 0.5369796330559351,
+    "test_accuracy": 0.5693256873687983
+  },
+  {
+    "fraction": 1.0,
+    "train_comments": 46248,
+    "train_rows": 156866,
+    "test_macro_f1": 0.5398432406087558,
+    "test_accuracy": 0.5717577184987968
+  }
+]
