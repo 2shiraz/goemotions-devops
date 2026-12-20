@@ -1,0 +1,16 @@
+{
+  "raw_rows": 211225,
+  "raw_columns": 37,
+  "usable_rows": 195928,
+  "tied_rows_removed": 11886,
+  "unique_comments": 57810,
+  "class_counts": {
+    "Positive": 72796,
+    "Neutral": 55298,
+    "Negative": 46877,
+    "Ambiguous": 20957
+  },
+  "train_rows": 156778,
+  "test_rows": 39150,
+  "id_overlap_train_test": 0
+}

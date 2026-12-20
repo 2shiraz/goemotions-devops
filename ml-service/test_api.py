@@ -1,4 +1,4 @@
-"""Stage 7: call the RUNNING Flask server (start it first: python backend\\app.py)."""
+"""Stage 7: call the RUNNING Flask server (start it first: python ml-service\\app.py)."""
 from pathlib import Path
 import json
 

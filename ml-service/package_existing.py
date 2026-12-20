@@ -1,4 +1,4 @@
-"""Stage 4: package the trusted Colab artifact into backend/models/model_bundle.joblib.
+"""Stage 4: package the trusted Colab artifact into ml-service/models/model_bundle.joblib.
 
 Source: goemotions_best_model.pkl saved by notebooks/Devops_Lab1.ipynb (cell 41)
 with scikit-learn 1.6.1. The fitted TF-IDF vectorizer, LinearSVC and

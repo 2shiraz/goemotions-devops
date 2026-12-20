@@ -6,4 +6,4 @@
 #   ng version
 
 Model artifact: saved in Google Colab with scikit-learn 1.6.1 (detected from the pickle).
-Backend pins: see backend/requirements.txt
+Backend pins: see ml-service/requirements.txt
