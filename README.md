@@ -26,10 +26,10 @@ A full-stack ML teaching project. A Linear SVM trained on the GoEmotions Reddit-
 | Model | `LinearSVC(C=0.1, class_weight="balanced")`, chosen over Logistic Regression by macro F1 |
 | Test metrics (Linear SVM) | Accuracy 0.57 · Macro F1 0.54 · Weighted F1 0.58 |
 | Saved with | scikit-learn **1.6.1** |
-| Original artifact | `backend/models/goemotions_best_model.pkl` |
-| Deployable bundle | `backend/models/model_bundle.joblib`, built by `backend/package_existing.py` |
+| Original artifact | `ml-service/models/goemotions_best_model.pkl` |
+| Deployable bundle | `ml-service/models/model_bundle.joblib`, built by `ml-service/package_existing.py` |
 
-The bundle holds the **already-fitted** vectorizer, model and label encoder. Nothing is re-fitted at prediction time. `backend/inference.py` repeats the exact training-time `clean_text()`.
+The bundle holds the **already-fitted** vectorizer, model and label encoder. Nothing is re-fitted at prediction time. `ml-service/inference.py` repeats the exact training-time `clean_text()`.
 
 LinearSVC has no `predict_proba`, so the API returns per-class **decision scores** (higher means more confident). These are not probabilities.
 
@@ -37,18 +37,18 @@ LinearSVC has no `predict_proba`, so the API returns per-class **decision scores
 
 ```
 .
-├── backend/
+├── ml-service/
 │   ├── app.py                 Flask API (GET /health, POST /predict)
 │   ├── inference.py           cleaning + saved vectorizer/model adapter
 │   ├── package_existing.py    builds model_bundle.joblib from the Colab .pkl
-│   ├── make_payload.py        builds test_payload.json from data/sample_inputs.csv
+│   ├── make_payload.py        builds test_payload.json from dataset/sample_inputs.csv
 │   ├── test_pipeline.py       direct inference check vs notebook outputs
 │   ├── test_api.py            calls the running server with requests
 │   ├── test_payload.json
 │   ├── requirements.txt
 │   ├── models/                goemotions_best_model.pkl, model_bundle.joblib
 │   └── tests/                 test_api.py (6 tests), test_structure.py (2 tests)
-├── data/sample_inputs.csv     2 non-sensitive examples with notebook outputs
+├── dataset/                   GoEmotions raw CSV, preprocessing script, data dictionary
 ├── docs/                      environment.txt, evidence screenshots
 ├── frontend/                  Angular 22 app (form, service, proxy.conf.json)
 ├── notebooks/Devops_Lab1.ipynb
@@ -57,7 +57,7 @@ LinearSVC has no `predict_proba`, so the API returns per-class **decision scores
 
 ## Versions
 
-- Python 3.12, with packages pinned in `backend/requirements.txt` (scikit-learn 1.6.1 must match the saved model)
+- Python 3.12, with packages pinned in `ml-service/requirements.txt` (scikit-learn 1.6.1 must match the saved model)
 - Node.js 24 LTS (Angular 22 needs Node ≥ 22.22.3 or ≥ 24.15)
 - Angular CLI 22.2.x
 
@@ -67,7 +67,7 @@ LinearSVC has no `predict_proba`, so the API returns per-class **decision scores
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r backend\requirements.txt
+python -m pip install -r ml-service\requirements.txt
 
 npm install -g @angular/cli
 cd frontend
@@ -82,7 +82,7 @@ If `Activate.ps1` is blocked, run `Set-ExecutionPolicy -Scope Process -Execution
 **Terminal 1, Flask** (from the project root):
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python backend\app.py
+python ml-service\app.py
 ```
 Check that http://127.0.0.1:5000/health returns `"status": "ok"`.
 
@@ -110,7 +110,7 @@ You can also verify the health and prediction routes through the frontend proxy:
 
 ```sh
 curl -fsS http://localhost:4200/api/health
-curl -fsS http://localhost:4200/api/predict -H "Content-Type: application/json" --data-binary @backend/test_payload.json
+curl -fsS http://localhost:4200/api/predict -H "Content-Type: application/json" --data-binary @ml-service/test_payload.json
 ```
 
 Compose publishes the Angular dashboard on localhost port 4200. Nginx
@@ -123,9 +123,9 @@ When finished, run `docker compose down` from the repository root.
 ## Tests
 
 ```powershell
-python backend\test_pipeline.py                 # direct inference, PASS expected
-python -m pytest -q backend\tests               # 8 passed
-python backend\test_api.py                      # needs Flask running
+python ml-service\test_pipeline.py                 # direct inference, PASS expected
+python -m pytest -q ml-service\tests               # 8 passed
+python ml-service\test_api.py                      # needs Flask running
 curl.exe --noproxy "*" -i http://localhost:4200/api/health   # proxy check
 cd frontend; npx ng test --watch=false; npm run build
 ```

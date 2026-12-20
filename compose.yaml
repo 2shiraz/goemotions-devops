@@ -1,6 +1,6 @@
 services:
-  backend:
-    build: ./backend
+  ml-service:
+    build: ./ml-service
     healthcheck:
       test:
         - CMD
@@ -14,7 +14,7 @@ services:
   frontend:
     build: ./frontend
     depends_on:
-      backend:
+      ml-service:
         condition: service_healthy
     ports:
       - "127.0.0.1:4200:80"
