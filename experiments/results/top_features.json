@@ -1,0 +1,170 @@
+{
+  "Ambiguous": [
+    {
+      "ngram": "surprised",
+      "weight": 3.7276591785668964
+    },
+    {
+      "ngram": "curious",
+      "weight": 3.6239610774970186
+    },
+    {
+      "ngram": "confused",
+      "weight": 3.4121655669823703
+    },
+    {
+      "ngram": "realized",
+      "weight": 2.629289647150053
+    },
+    {
+      "ngram": "why",
+      "weight": 2.5913044678699024
+    },
+    {
+      "ngram": "wonder",
+      "weight": 2.489612430756389
+    },
+    {
+      "ngram": "wondering",
+      "weight": 2.20955746994179
+    },
+    {
+      "ngram": "surprise",
+      "weight": 2.1321555393302143
+    },
+    {
+      "ngram": "shocked",
+      "weight": 2.0324888428671417
+    },
+    {
+      "ngram": "is it",
+      "weight": 2.014751826415068
+    }
+  ],
+  "Negative": [
+    {
+      "ngram": "sorry",
+      "weight": 3.306314888791915
+    },
+    {
+      "ngram": "sad",
+      "weight": 3.22554280362637
+    },
+    {
+      "ngram": "hate",
+      "weight": 3.009191639295117
+    },
+    {
+      "ngram": "disgusting",
+      "weight": 2.8516264710437604
+    },
+    {
+      "ngram": "sadly",
+      "weight": 2.8027247140607807
+    },
+    {
+      "ngram": "terrible",
+      "weight": 2.7611262550358493
+    },
+    {
+      "ngram": "worse",
+      "weight": 2.702139925483247
+    },
+    {
+      "ngram": "worst",
+      "weight": 2.5714899228440515
+    },
+    {
+      "ngram": "stupid",
+      "weight": 2.5425956843906063
+    },
+    {
+      "ngram": "fuck",
+      "weight": 2.4732235247351477
+    }
+  ],
+  "Neutral": [
+    {
+      "ngram": "remindme",
+      "weight": 1.0185169616979206
+    },
+    {
+      "ngram": "no thanks",
+      "weight": 0.9932743469621848
+    },
+    {
+      "ngram": "17",
+      "weight": 0.8582847793971667
+    },
+    {
+      "ngram": "they",
+      "weight": 0.8483425417183175
+    },
+    {
+      "ngram": "key",
+      "weight": 0.7501934377093907
+    },
+    {
+      "ngram": "be like",
+      "weight": 0.7235712270612619
+    },
+    {
+      "ngram": "more like",
+      "weight": 0.7055845847491324
+    },
+    {
+      "ngram": "cap",
+      "weight": 0.7025697064168377
+    },
+    {
+      "ngram": "says",
+      "weight": 0.6983402059191264
+    },
+    {
+      "ngram": "love and",
+      "weight": 0.6905994411228734
+    }
+  ],
+  "Positive": [
+    {
+      "ngram": "thanks",
+      "weight": 5.303645584703156
+    },
+    {
+      "ngram": "love",
+      "weight": 4.705764853525902
+    },
+    {
+      "ngram": "glad",
+      "weight": 3.935937400560005
+    },
+    {
+      "ngram": "great",
+      "weight": 3.7199600296022868
+    },
+    {
+      "ngram": "lol",
+      "weight": 3.425042143805463
+    },
+    {
+      "ngram": "thank",
+      "weight": 3.344875514725345
+    },
+    {
+      "ngram": "hope",
+      "weight": 3.2917814473641958
+    },
+    {
+      "ngram": "awesome",
+      "weight": 3.249181290266155
+    },
+    {
+      "ngram": "good",
+      "weight": 3.228980772573328
+    },
+    {
+      "ngram": "amazing",
+      "weight": 3.108867417066277
+    }
+  ]
+}

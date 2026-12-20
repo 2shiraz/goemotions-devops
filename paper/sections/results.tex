@@ -1,0 +1,192 @@
+\section{Results}
+\label{sec:results}
+
+This section reports the results of the four iterations in the order in which they were designed, followed by the evaluation of the deployed model and an analysis of the features it relies on. All numbers are produced by the released experiment scripts and are reproduced in Tables~\ref{tab:iter1} to~\ref{tab:topfeatures}.
+
+\subsection{Iteration 1: comparison of models}
+
+Table~\ref{tab:iter1} compares the four classifiers on the grouped test set of 39{,}062 annotations. The majority-class baseline reaches an accuracy of \rMajAcc{} simply by predicting Positive for every comment, but its macro F1 of \rMajMacro{} and its AUC of 0.5 show that it has no discriminative ability. The gap between its accuracy and its macro F1 illustrates why accuracy alone is misleading on this imbalanced task. Multinomial naive Bayes is far stronger, with a macro F1 of \rNbMacro{}, but remains about eight points behind both discriminative linear models. Logistic regression and the linear SVM are close: the SVM obtains the best accuracy, macro F1 and weighted F1, whereas logistic regression obtains slightly higher macro precision, macro recall and AUC.
+
+\begin{table}[t]
+\centering
+\caption{Iteration 1: overall results on the leakage-safe test set (39{,}062 annotations). P and R denote macro precision and recall; AUC is the macro one-vs-rest area under the ROC curve; ``Train'' is the macro F1 on the training set. The best value in each column is in bold.}
+\label{tab:iter1}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccccc}
+\toprule
+Model & Accuracy & P & R & Macro F1 & Weighted F1 & AUC & Train F1 & Fit (s) \\
+\midrule
+\tablebody{table_iteration1}
+\bottomrule
+\end{tabular}
+\end{table}
+
+The difference between the two best models is small enough that it must be tested. The grouped bootstrap of Section~\ref{sec:method} gives a mean macro F1 advantage of \rBootDiff{} for the SVM, with a 95\,\% confidence interval from \rBootLow{} to \rBootHigh{}. The interval contains zero, and the SVM is ahead in \rBootShare{} of the replicates. The SVM is therefore not significantly better than logistic regression in macro F1 at the 5\,\% level, and the two linear models should be regarded as equally accurate on this task. Table~\ref{tab:perclass-models} shows where they differ: the SVM is better on the Positive and Negative classes, while logistic regression is marginally better on Ambiguous and Neutral, which explains its slightly higher macro recall.
+
+\begin{table}[t]
+\centering
+\caption{Iteration 1: F1 per class for each model on the leakage-safe test set.}
+\label{tab:perclass-models}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Class & Majority & Multinomial NB & Logistic Regression & Linear SVM \\
+\midrule
+\tablebody{table_perclass_models}
+\bottomrule
+\end{tabular}
+\end{table}
+
+The linear SVM was selected for deployment for four reasons that together outweigh its statistically indistinguishable accuracy. It has the highest accuracy, macro F1 and weighted F1, which are the measures a user of the service experiences most directly. Its decision function is a single matrix product followed by an argmax, the cheapest possible prediction step, which matters on a one-gigabyte cloud instance. Its weights are directly interpretable as per-class n-gram contributions (Section~\ref{sec:res-features}). And the theoretical and empirical case for linear SVMs on sparse, high-dimensional text is well established~\cite{joachims1998text,pang2002thumbs}. The SVM does show a larger generalisation gap (training macro F1 0.6749 against 0.6244 for logistic regression), which Iteration~2 examines. Each of the other models was included for a reason and served it. The majority baseline fixes the floor, naive Bayes represents the generative family that is strong on short texts~\cite{wang2012baselines}, and logistic regression is the strongest probabilistic alternative and the natural competitor of the SVM.
+
+\subsection{Iteration 2: grouped cross-validation of the regularisation strength}
+
+Table~\ref{tab:iter2} reports the three-fold grouped cross-validation over the regularisation strength $C$. For the SVM, macro F1 peaks at $C=\rCvBestSvmC{}$ with \rCvBestSvm{}, and the deployed value $C=0.1$ obtains \rCvSvmDeployed{}. The difference is smaller than the fold-to-fold standard deviation of \rCvSvmStd{}, so the deployed value is statistically equivalent to the optimum. Larger values of $C$ weaken regularisation, and the score falls steadily to 0.4956 at $C=1$, which confirms that the model benefits from strong regularisation and explains the larger training--test gap noted above: less regularised SVMs fit the training comments more closely without generalising better. For logistic regression, the optimum lies at $C=\rCvBestLrC{}$ (\rCvBestLr{}), again within one standard deviation of the deployed value $C=0.25$ (\rCvLrDeployed{}). Retraining the deployed model with the cross-validated optima would change macro F1 by less than the measurement noise. The deployed configuration was therefore kept, so that the released bundle remains identical to the one produced by the original training notebook.
+
+\begin{table}[t]
+\centering
+\caption{Iteration 2: macro F1 of grouped 3-fold cross-validation on the training data (mean and standard deviation over folds). The best mean per model is in bold.}
+\label{tab:iter2}
+\footnotesize
+\begin{tabular}{llcc}
+\toprule
+Model & $C$ & Mean macro F1 & Std. \\
+\midrule
+\tablebody{table_iteration2}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Iteration 3: ablations}
+
+Table~\ref{tab:iter3} shows the effect of changing one decision at a time on a grouped validation set carved from the training data. Two decisions clearly matter. Removing class weighting lowers macro F1 by 0.0161, and almost all of the loss falls on the minority class: Ambiguous F1 drops from \rAblBaseAmb{} to \rAblNoWeightAmb{}. Without reweighting, the classifier learns to avoid the rare class: accuracy rises slightly, from 0.5582 to 0.5660, because the frequent classes are predicted more often, but the class that is hardest to detect is sacrificed. Using unigrams instead of unigrams and bigrams lowers macro F1 by 0.0149, and again the Ambiguous class suffers most (from 0.4002 to 0.3412), because many of its cues are short phrases such as questions and expressions of uncertainty. Restricting the vocabulary to 20{,}000 features costs 0.0063, while doubling it to 120{,}000 or adding trigrams brings no gain, which confirms that 60{,}000 unigram and bigram features capture the useful vocabulary.
+
+\begin{table}[t]
+\centering
+\caption{Iteration 3: ablations of the SVM pipeline on a grouped validation set (20\,\% of the training comments). $\Delta$ is the change in macro F1 relative to the full configuration.}
+\label{tab:iter3}
+\scriptsize
+\begin{tabular}{p{62mm}rccc}
+\toprule
+Setting & Features & Macro F1 & $\Delta$ & Ambiguous F1 \\
+\midrule
+\tablebody{table_iteration3}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two decisions turn out not to matter. Replacing sublinear with raw term frequency changes macro F1 by +0.0012, and omitting the light text cleaning changes it by +0.0006. Both differences are below the fold-to-fold standard deviation of up to 0.004 observed in Iteration~2, so they are indistinguishable from noise. The cleaning step is nevertheless retained in the deployed pipeline because it removes user names and URLs, which are personal or volatile information that the model should not learn, and sublinear scaling is retained because it is the standard choice for short texts~\cite{manning2008ir} and the alternative brings no reliable benefit.
+
+\subsection{Iteration 4: the effect of leakage}
+\label{sec:res-leakage}
+
+Table~\ref{tab:iter4} compares the grouped split with a conventional row-level split. Under the row-level split, \rLeakSeen{} of test rows belong to a comment that also appears in the training set, and \rLeakSameText{} have an identical text in the training set. The model is therefore evaluated almost entirely on sentences it has already seen, typically with the label assigned by a different rater. As a result, the macro F1 of the SVM rises from \rLeakSvmGrp{} to \rLeakSvmRow{} (\rLeakSvmDelta{}) and its accuracy from 0.5718 to 0.6008. Logistic regression gains less, \rLeakLrDelta{} in macro F1, consistent with its stronger regularisation and lower capacity to memorise. The inflation is more than fifteen times larger than the difference between the two models in Iteration~1, so a row-level protocol would not only overstate performance but could also reverse the conclusions of a model comparison.
+
+\begin{table}[t]
+\centering
+\caption{Iteration 4: the same models evaluated on the leakage-safe grouped split and on a row-level random split. $\Delta$ is the inflation of macro F1 caused by the row-level split.}
+\label{tab:iter4}
+\footnotesize
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{2}{c}{Accuracy} & \multicolumn{2}{c}{Macro F1} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & Grouped & Row-level & Grouped & Row-level & $\Delta$ \\
+\midrule
+\tablebody{table_iteration4}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Learning curve}
+\label{sec:res-curve}
+
+Table~\ref{tab:curve} and Figure~\ref{fig:curve} show the learning curve of the final configuration. With 5\,\% of the training comments (7{,}839 annotations) the model already reaches a macro F1 of \rCurveFirst{}, which is close to naive Bayes trained on all data. The score then rises quickly up to half of the data and more slowly afterwards, gaining \rCurveLastGain{} between 75 and 100\,\%. The curve is flattening but has not reached a plateau, which confirms that the full corpus should be used and suggests that more labelled data would still help, especially for the Ambiguous class.
+
+\begin{table}[t]
+\centering
+\caption{Learning curve of the linear SVM. Subsets are drawn by comment from the training set; every model is evaluated on the same grouped test set.}
+\label{tab:curve}
+\footnotesize
+\begin{tabular}{rrrcc}
+\toprule
+Share of comments & Comments & Annotations & Macro F1 & Accuracy \\
+\midrule
+\tablebody{table_learning_curve}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/learning_curve.png}
+\caption{Learning curve of the linear SVM on the grouped test set.}
+\label{fig:curve}
+\end{figure}
+
+\subsection{Evaluation of the deployed model}
+
+The deployed bundle was trained in the original notebook environment and evaluated on the same grouped test set. It reaches an accuracy of \rDepAcc{}, a macro F1 of \rDepMacroFone{}, a weighted F1 of \rDepWF{} and a macro AUC of \rDepAuc{}. These values differ from the retrained SVM of Table~\ref{tab:iter1} only in the fourth decimal, a difference attributable to library builds, which shows that the training procedure is reproducible across environments. Table~\ref{tab:deployed} lists its per-class results and Table~\ref{tab:confusion} its confusion matrix. Positive comments are recognised best, with an F1 of 0.71, followed by Negative (0.57), Neutral (0.47) and Ambiguous (0.42). The confusion matrix shows that Neutral is the main source of errors in both directions. Of the Neutral comments, 2{,}386 are predicted as Negative, 2{,}078 as Positive and 1{,}624 as Ambiguous, while 2{,}291 Positive and 1{,}959 Negative comments are predicted as Neutral. Ambiguous comments are also most often mistaken for Neutral (1{,}017). Confusions between Positive and Negative are far rarer, so the model seldom reverses the polarity of a comment; its errors lie mostly on the boundary between emotional and non-emotional text. Figures~\ref{fig:confusion} and~\ref{fig:roc} show the normalised confusion matrices and the ROC curves of both linear models.
+
+\begin{table}[t]
+\centering
+\caption{Per-class results of the deployed linear SVM on the leakage-safe test set.}
+\label{tab:deployed}
+\footnotesize
+\begin{tabular}{lcccr}
+\toprule
+Class & Precision & Recall & F1 & Support \\
+\midrule
+\tablebody{table_deployed_perclass}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Confusion matrix of the deployed linear SVM (rows: true class, columns: predicted class).}
+\label{tab:confusion}
+\footnotesize
+\begin{tabular}{lrrrr}
+\toprule
+True $\backslash$ predicted & Ambiguous & Negative & Neutral & Positive \\
+\midrule
+\tablebody{table_confusion}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/confusion_matrices.png}
+\caption{Confusion matrices of logistic regression and the linear SVM on the grouped test set.}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/roc_curves.png}
+\caption{One-vs-rest ROC curves of logistic regression and the linear SVM.}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Most important features}
+\label{sec:res-features}
+
+Because the SVM is linear, the weight $w_{k,t}$ of n-gram $t$ for class $k$ states how strongly that n-gram pushes a comment towards the class. Table~\ref{tab:topfeatures} lists the ten n-grams with the largest positive weight for each class of the deployed model. The Positive class is driven by expressions of gratitude and approval (\emph{thanks}, \emph{love}, \emph{glad}, \emph{great}, \emph{awesome}) and by the laughter marker \emph{lol}. The Negative class is driven by apology, sadness and contempt (\emph{sorry}, \emph{sad}, \emph{hate}, \emph{disgusting}, \emph{terrible}, \emph{worst}) and by profanity. The Ambiguous class has the clearest lexical signature, with the emotion words themselves (\emph{surprised}, \emph{curious}, \emph{confused}, \emph{realized}) and question markers (\emph{why}, \emph{wonder}, \emph{is it}). The Neutral class behaves differently: its largest weight (1.02) is between a fifth and a third of the largest weights of the other classes and belong to topical or formulaic tokens such as the Reddit command \emph{remindme}, \emph{no thanks}, numbers and reported speech (\emph{says}). Neutral is thus recognised mainly by the absence of emotional cues rather than by cues of its own, which explains why it is the most confused class.
+
+\begin{table}[t]
+\centering
+\caption{The ten n-grams with the largest weights for each class of the deployed linear SVM (weight in parentheses). One profane token is masked.}
+\label{tab:topfeatures}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rllll}
+\toprule
+Rank & Positive & Negative & Neutral & Ambiguous \\
+\midrule
+\tablebody{table_top_features}
+\bottomrule
+\end{tabular}
+\end{table}

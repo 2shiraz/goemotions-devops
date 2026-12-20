@@ -73,6 +73,29 @@ in 4 classes: Positive 37.2 %, Neutral 28.2 %, Negative 23.9 %, Ambiguous 10.7 %
 
 Per-class F1 of the deployed model: Positive 0.706 · Negative 0.570 · Neutral 0.471 · Ambiguous 0.415.
 
+**Experimental study (four iterations).** [experiments/run_experiments.py](experiments/run_experiments.py)
+retrains every model on the same grouped split and writes JSON to [experiments/results/](experiments/results/);
+[make_tables.py](experiments/make_tables.py) turns that JSON into the paper's tables (`paper/generated/`), so
+no number in the paper is typed by hand.
+
+| Iteration | Question | Main result |
+|---|---|---|
+| 1. Model comparison | Which model family? | Majority 0.135 · NB 0.459 · LR 0.538 · SVM 0.540 macro F1. SVM − LR = +0.0019, 95 % CI [−0.0022, +0.0059] (grouped bootstrap): not significant |
+| 2. Grouped 3-fold CV | Is C = 0.1 justified? | Best SVM C = 0.05 (0.5317) vs 0.1 (0.5298 ± 0.0038): within noise |
+| 3. Ablations | Which choices matter? | No class weighting −0.0161 (Ambiguous F1 0.400 → 0.321); unigrams only −0.0149; the others are within noise |
+| 4. Leakage | What does a row-level split do? | 95.7 % of test rows come from comments seen in training; SVM macro F1 inflated by +0.0319 |
+
+A learning curve (5 % → 100 % of the training comments: 0.455 → 0.540 macro F1) justifies using the full dataset.
+The retrained pipeline matches the deployed bundle to within 0.001.
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r experiments/requirements.txt
+python dataset/scripts/preprocess.py           # writes dataset/processed/goemotions_sentiment.csv
+.venv/bin/python experiments/run_experiments.py   # about 4 minutes on a laptop CPU
+.venv/bin/python experiments/evaluate_deployed.py
+.venv/bin/python experiments/make_tables.py
+```
+
 ---
 
 ## 2. Multi-technology architecture
@@ -264,8 +287,8 @@ Verified on 2026-12-20:
 |---|---|
 | Images (v1.0.0) | frontend 93 MB · backend-php 136 MB · ml-service 584 MB |
 | Memory in use | frontend 8 MiB · backend-php 24 MiB · ml-service 101 MiB (1 Gunicorn worker) |
-| Prediction latency on the instance (100 requests) | median 17.7 ms · p95 62 ms |
-| Prediction latency from Pakistan (50 requests) | median 404 ms · p95 548 ms (health check alone: 396 ms, so this is network round-trip to Sydney) |
+| Prediction latency on the instance (100 requests) | median 17.6 ms · p95 21 ms |
+| Prediction latency from Pakistan (100 requests) | median 403 ms · p95 408 ms (health check alone: 391 ms, so this is network round-trip to Sydney) |
 
 ![Live prediction on EC2](docs/screenshots/live-prediction.png)
 ![Live history on EC2](docs/screenshots/live-history.png)
@@ -327,12 +350,13 @@ goemotions-devops/
 ├── ml-service/         Python/Flask inference microservice + model bundle
 ├── frontend/           Angular 22 UI: unit tests, Playwright E2E, Dockerfile, .dockerignore
 ├── dataset/            raw GoEmotions CSV, data dictionary, preprocessing script, stats
+├── experiments/        four-iteration study, deployed-model evaluation, table generator, JSON results
 ├── notebooks/          training notebook (Google Colab)
 ├── ansible/            inventory.ini, install_monitoring.yml, run logs
 ├── deploy/             EC2 set-up script
 ├── tests/e2e/          full-stack API E2E suite (curl)
 ├── .github/workflows/  backend-ci, frontend-ci, ml-service-ci, integration-e2e
-├── paper/              LaTeX source + Journal_Manuscript.pdf
+├── paper/              LaTeX source (sections/, generated/) + Journal_Manuscript.pdf
 ├── docs/screenshots/   CI, AWS and live-application evidence
 ├── compose.yaml        three services on the goemotions-net bridge network
 └── .env.example        documented configuration template

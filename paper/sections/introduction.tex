@@ -1,0 +1,46 @@
+\section{Introduction}
+\label{sec:intro}
+
+People increasingly express their feelings in short written messages on social platforms, product reviews, support chats and discussion forums. Recognising the emotion behind such messages supports a wide range of applications, from moderating harmful content and prioritising customer complaints to monitoring public reaction to events and building conversational agents that respond with appropriate tone. Early work in this area treated the problem as binary or ternary sentiment polarity~\cite{pang2002thumbs}, while later shared tasks introduced richer emotion categories for headlines and tweets~\cite{strapparava2007semeval,mohammad2018semeval}. The release of the GoEmotions corpus~\cite{demszky2020goemotions} marked an important step: 58{,}011 English Reddit comments were annotated by three to five raters each with 27 emotion categories and a neutral label, making it the largest manually annotated resource for fine-grained emotion recognition in English. The taxonomy can also be grouped into broader families, including a four-way sentiment grouping into positive, negative, ambiguous and neutral emotions, which is the target of the present study.
+
+Since its release, GoEmotions has become a standard benchmark, and the dominant research direction has been to raise scores with increasingly large models. Transformer encoders such as BERT~\cite{devlin2019bert} and RoBERTa~\cite{liu2019roberta} are fine-tuned on the corpus, minority emotions are expanded through data augmentation and transfer learning~\cite{wang2024llmgoemotions}, classical and neural models are compared under a common protocol~\cite{harutyunyan2026finegrained}, and large language models are prompted to synthesise additional examples for rare classes~\cite{guntumadugu2025emotiaug}. These studies have improved offline benchmark numbers, but they share three weaknesses that limit their value for practitioners who need a dependable emotion classifier in a real product.
+
+The first weakness concerns the validity of the evaluation itself. GoEmotions is distributed with one row per rater, so each comment appears three to five times with possibly different labels. If the data are split into training and test sets at the level of rows rather than comments, the same sentence will usually be present on both sides of the split. The model is then partly evaluated on text it has already seen during training, which is a textbook case of data leakage~\cite{kaufman2012leakage}. Leakage of this kind has been identified as a major cause of over-optimistic and irreproducible findings across machine-learning-based science~\cite{kapoor2023leakage}, and at least one recent GoEmotions study appears to split at row level. The size of the resulting inflation for this corpus has not been quantified.
+
+The second weakness is the gap between research and deployment. A trained model is only a small part of a production machine learning system; the surrounding code for data validation, serving, monitoring and configuration is larger and is a major source of long-term technical debt~\cite{sculley2015hidden}. Industrial case studies and surveys report that deploying models, rather than training them, is where most practical difficulties arise~\cite{amershi2019se4ml,paleyes2022challenges}. Machine learning operations (MLOps) addresses this with continuous integration, delivery and deployment applied to models and data~\cite{kreuzberger2023mlops,shahin2017continuous}. None of the GoEmotions studies cited above exposes its model through a programming interface, tests it automatically, packages it reproducibly or runs it in a publicly reachable environment.
+
+The third weakness is reproducibility. Surveys of artificial intelligence research show that most published results cannot be regenerated from the material released with them~\cite{gundersen2018reproducibility}, and reproducibility programmes at major venues now ask authors to release code, data and environments~\cite{pineau2021improving}. Containers make complete software environments portable and are increasingly recommended for reproducible research~\cite{boettiger2015docker,merkel2014docker}. In emotion recognition, however, papers typically report a single score without the preprocessing code, the exact split or the environment in which it was obtained.
+
+The motivation for this work follows directly from these gaps. A classifier whose evaluation is free of leakage, whose results can be regenerated with one command, and which is delivered behind tested interfaces is more useful in practice than a slightly more accurate model that exists only in a notebook. We therefore deliberately choose a lightweight and well understood model, a TF-IDF representation~\cite{salton1988term} with a class-balanced linear support vector machine~\cite{cortes1995support,joachims1998text}, and invest the effort in rigorous evaluation and in the engineering that turns the model into a dependable service.
+
+This paper makes five contributions. First, it defines a leakage-safe evaluation protocol for GoEmotions in which the split is grouped by comment identifier, and it quantifies on this corpus how much a row-level split inflates the scores of the same models. Second, it reports a four-iteration experimental study of the four-class sentiment task that compares a majority baseline, multinomial naive Bayes, logistic regression and a linear support vector machine, selects hyperparameters by grouped cross-validation, isolates the effect of each preprocessing and representation decision through ablations, and justifies the use of the full corpus with a learning curve. Third, it shows which word n-grams drive each sentiment class in the deployed model, which makes its behaviour inspectable. Fourth, it presents a three-tier system in which a PHP application programming interface manages users, sessions and stored predictions and orchestrates a Python inference microservice consumed by an Angular client, together with independent per-tier continuous integration, a combined end-to-end quality gate that blocks deployment on any failed assertion, a live deployment on Amazon EC2 and idempotent configuration of all containers with Ansible. Fifth, it releases the dataset, preprocessing, experiments, system, pipelines and manuscript in one public repository so that every number in this paper can be regenerated.
+
+Figure~\ref{fig:framework} summarises the research framework. The rest of the paper is organised as follows. Section~\ref{sec:related} reviews related work and contrasts it with this study. Section~\ref{sec:method} describes the dataset, preprocessing, representation, models and evaluation protocol. Section~\ref{sec:experiments} explains the four experimental iterations and the choice of sample size. Section~\ref{sec:results} presents the results, and Section~\ref{sec:system} details the system architecture, DevOps pipeline and reproducibility measures. Section~\ref{sec:discussion} discusses the findings, Section~\ref{sec:limitations} states the limitations and Section~\ref{sec:conclusion} concludes.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm and 4mm,
+  stage/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=11mm, text width=24mm, fill=white},
+  phase/.style={font=\scriptsize\bfseries, align=center},
+  arr/.style={-{Stealth[length=1.8mm]}, thick}
+]
+\node[stage, fill=blue!6] (raw) {GoEmotions\\211{,}225 rows\\58{,}011 comments};
+\node[stage, fill=blue!6, right=of raw] (prep) {Cleaning and\\4-class sentiment\\mapping};
+\node[stage, fill=blue!6, right=of prep] (split) {Comment-grouped\\80/20 split\\(overlap = 0)};
+\node[stage, fill=blue!6, right=of split] (feat) {TF-IDF\\1--2-grams,\\60k features};
+\node[stage, fill=green!8, below=8mm of feat] (exp) {Iterations 1--4:\\baselines, grouped CV,\\ablations, leakage};
+\node[stage, fill=green!8, left=of exp] (eval) {Evaluation:\\macro F1, AUC,\\bootstrap, features};
+\node[stage, fill=green!8, left=of eval] (bundle) {Versioned model\\bundle\\(LinearSVC)};
+\node[stage, fill=orange!10, left=of bundle] (svc) {PHP API + Python\\inference service\\+ Angular UI};
+\node[stage, fill=orange!10, below=8mm of svc] (ci) {Per-tier CI and\\combined E2E\\quality gate};
+\node[stage, fill=orange!10, right=of ci] (cloud) {Docker Compose\\on Amazon EC2};
+\node[stage, fill=orange!10, right=of cloud] (ans) {Ansible container\\configuration};
+\node[stage, fill=gray!10, right=of ans] (paper) {Public repository\\and manuscript};
+\draw[arr] (raw) -- (prep); \draw[arr] (prep) -- (split); \draw[arr] (split) -- (feat);
+\draw[arr] (feat) -- (exp); \draw[arr] (exp) -- (eval); \draw[arr] (eval) -- (bundle); \draw[arr] (bundle) -- (svc);
+\draw[arr] (svc) -- (ci); \draw[arr] (ci) -- (cloud); \draw[arr] (cloud) -- (ans); \draw[arr] (ans) -- (paper);
+\end{tikzpicture}
+\caption{Research framework: data preparation (blue), experimentation and model selection (green), engineering and delivery (orange) and release (grey).}
+\label{fig:framework}
+\end{figure}

@@ -1,0 +1,10 @@
+Latency measurements, 2026-12-20, deployed stack v1.0.0 on EC2 t3.micro (ap-southeast-2).
+Method: one registered user, 100 sequential POST /api/predictions through the frontend proxy
+(frontend -> PHP API -> ML service -> SQLite), then 100 sequential GET /api/health. All prediction responses were HTTP 201.
+
+On the instance (curl to http://localhost)
+  prediction: n=100 median=17.6 ms p95=21.2 ms max=23.7 ms
+  health:     n=100 median=5.7 ms p95=6.8 ms
+From a client in Pakistan over the public Internet (http://<public-ip>)
+  prediction: n=100 median=403.1 ms p95=408.1 ms max=454.7 ms
+  health:     n=100 median=390.9 ms p95=395.1 ms

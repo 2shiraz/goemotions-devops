@@ -1,0 +1,136 @@
+\section{System architecture, DevOps pipeline and reproducibility}
+\label{sec:system}
+
+\subsection{Architecture}
+
+Figure~\ref{fig:architecture} shows the deployed system. Three containers share one user-defined Docker bridge network. The browser loads the Angular single-page application from an Nginx container, which also forwards \texttt{/api/} requests to the PHP service, so the user interface and API share an origin. The PHP service publishes a second port for direct access, where Cross-Origin Resource Sharing (CORS) is enforced with an allow-list read from the environment. The Python inference service has no published port and is reachable only by the PHP service.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 5mm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=12mm, text width=23mm, fill=white},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center}
+]
+\node[box, fill=gray!10] (user) {Browser\\(public Internet)};
+\node[box, right=of user] (fe) {\textbf{frontend}\\Angular 22 + Nginx\\port 80};
+\node[box, right=of fe] (php) {\textbf{backend-php}\\PHP 8.4, Slim 4\\PHP-FPM + Nginx\\port 8080};
+\node[box, right=of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask\\Gunicorn, scikit-learn\\internal :5000};
+\node[box, below=10mm of php, fill=gray!10] (db) {SQLite volume\\users, tokens,\\predictions};
+\node[box, below=10mm of ml, fill=gray!10] (model) {Model bundle\\TF-IDF + LinearSVC};
+\draw[arr] (user) -- node[lbl, above]{HTTP} (fe);
+\draw[arr] (fe) -- node[lbl, above]{/api/*} (php);
+\draw[arr] (php) -- node[lbl, above]{POST\\/predict} (ml);
+\draw[arr] (php) -- (db);
+\draw[arr] (ml) -- (model);
+\begin{scope}[on background layer]
+\node[draw, dashed, rounded corners, inner sep=3mm, fit=(fe)(php)(ml)(db)(model), label={[font=\scriptsize]below:Docker bridge network \texttt{goemotions-net} on Amazon EC2}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{Deployed architecture. Only the frontend and PHP ports are published; the inference service is internal.}
+\label{fig:architecture}
+\end{figure}
+
+\paragraph{PHP API} The PHP tier (Slim~4, PDO with SQLite) owns all application logic. It registers users with salted password hashes, issues opaque 256-bit bearer tokens of which only a SHA-256 hash is stored, lists a catalogue of the four sentiment classes, and handles predictions: it validates the input (a single non-empty text of at most 5{,}000 characters), calls the inference service, stores the result as a record owned by the user and returns it. Users can list and open only their own records. Malformed input yields HTTP 400 or 422, missing authentication 401, and an unavailable inference service 502, in which case nothing is stored.
+
+\paragraph{Inference service} The Python tier loads the model bundle once per Gunicorn worker and exposes \texttt{/health} and \texttt{/predict}. It repeats the exact cleaning function used in training.
+
+\paragraph{Client} The Angular client provides registration and login, a prediction form with the per-class decision scores, a history list with a detail view and the class catalogue. An HTTP interceptor attaches the token to API calls and returns the user to the login page when a session expires. The API base URL is read at start-up from a configuration file that the container writes from an environment variable, so one image serves every environment.
+
+\subsection{Containerisation}
+
+Each tier has its own Dockerfile and \texttt{.dockerignore}. The PHP image installs production Composer dependencies in a separate build stage and runs PHP-FPM with Nginx on Alpine Linux; the frontend image builds the Angular bundle with Node.js and serves it from Nginx; the inference image runs as an unprivileged user. Every image is tagged with the semantic version from the environment file (\texttt{v1.0.0}) and with \texttt{latest}. A single \texttt{compose.yaml} declares the services, the bridge network, a named volume for the database, health checks and start-up ordering (inference service, then PHP, then frontend). All runtime settings (published ports, API URL, allowed origins, token lifetime, worker count) come from a \texttt{.env} file whose template is versioned; secrets are never committed. The whole platform is built and started with \texttt{docker compose up -d --build}.
+
+\subsection{Continuous integration and the end-to-end quality gate}
+
+The repository is a monorepo with \texttt{main}, \texttt{develop} and \texttt{feature/*} branches. Table~\ref{tab:pipelines} lists the GitHub Actions workflows. The per-tier workflows are path-filtered: a change to \texttt{backend-php/} starts only the backend workflow, so a failure in one tier is reported in isolation and never marks another tier as passed or failed.
+
+\begin{table}[t]
+\centering
+\caption{GitHub Actions workflows.}
+\label{tab:pipelines}
+\scriptsize
+\begin{tabular}{p{27mm}p{19mm}p{68mm}}
+\toprule
+Workflow & Trigger paths & Steps \\
+\midrule
+\texttt{backend-ci.yml} & \texttt{backend-php/**} & PHP 8.4 setup; \texttt{composer validate} and \texttt{install}; \texttt{php -l} on every file; PHPStan level 8; PHPUnit (\eCountPhpunit{} tests) with JUnit report; production artefact; Docker image build \\
+\texttt{frontend-ci.yml} & \texttt{frontend/**} & Node.js 24; \texttt{npm ci}; ESLint with angular-eslint; TypeScript check; Vitest unit tests (\eCountVitest{}); production build artefact; Docker image build \\
+\texttt{ml-service-ci.yml} & \texttt{ml-service/**} & Python 3.12; structure tests; inference parity with the training notebook; Flask API tests; Docker image build \\
+\texttt{integration-e2e.yml} & all code & \texttt{docker compose up --build --wait}; \eCountApi{} API assertions with curl; \eCountUi{} Playwright browser tests with screenshots; then the deployment job, which depends on the test job \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The combined workflow is the quality gate. It starts all containers exactly as in production and runs two suites. The API suite checks the served user interface and generated configuration, the health of every tier, the class catalogue, registration and login (including duplicate and invalid input), predictions for reference sentences whose labels match the notebook, record listing and details, isolation between users, CORS preflight behaviour and token revocation. The browser suite registers a user, submits two comments, verifies the predicted labels, opens the history and a record, and logs out and in again. The deployment job declares a dependency on the test job, so any failed assertion blocks deployment.
+
+\subsection{Cloud deployment on Amazon EC2}
+
+Table~\ref{tab:deployment} summarises the deployment. A one-time script installs Docker Engine, the Compose plugin and Ansible from the official repositories, adds a swap file, clones the repository, writes the instance's public address into the CORS allow-list and starts the stack. The security group admits only SSH from the maintainer's address and HTTP/HTTPS from anywhere; the PHP port is not exposed publicly, because the browser reaches the API through the frontend.
+
+\begin{table}[t]
+\centering
+\caption{Deployment on Amazon EC2 and measured characteristics.}
+\label{tab:deployment}
+\footnotesize
+\begin{tabular}{p{40mm}p{78mm}}
+\toprule
+Item & Value \\
+\midrule
+Region / instance type & \eRegion{} / \eInstance{} (2 vCPU, 1 GiB RAM, 20 GiB gp3) \\
+Operating system & Ubuntu Server 24.04 LTS \\
+Inbound rules & 22/TCP (single /32 address), 80/TCP and 443/TCP (0.0.0.0/0) \\
+Images (v1.0.0) & frontend \eSizeFe{}, backend-php \eSizePhp{}, ml-service \eSizeMl{} \\
+Memory in use (idle) & frontend \eMemFe{}, backend-php \eMemPhp{}, ml-service \eMemMl{} \\
+Prediction latency on the instance & median \eLatMedian{}, 95th percentile \eLatPninety{} (\eLatN{} requests); health check \eHealthMedian{} \\
+Prediction latency from Pakistan & median \ePubLatMedian{}, 95th percentile \ePubLatPninety{} (\eLatN{} requests); health check \ePubHealthMedian{} \\
+Inference workers & 1 Gunicorn worker (selected automatically for 1\,GiB RAM) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Configuration management with Ansible}
+
+An inventory (\texttt{ansible/inventory.ini}) lists the three running containers and connects to them through the \texttt{community.docker.docker} plugin as root. The playbook \texttt{install\_monitoring.yml} installs and verifies \texttt{htop}, \texttt{curl} and \texttt{net-tools} in all of them in one run. Because the Alpine-based images contain no Python interpreter and the images use different package managers, every task uses the \texttt{raw} module: the playbook detects \texttt{apk} or \texttt{apt}, queries which packages are missing, installs only those, and runs each tool to verify it. The first run on fresh containers reports one change per container; a second run reports \texttt{changed=0}, confirming idempotence.
+
+\subsection{Reproducing this work}
+
+Everything needed is in one public repository: the raw dataset, preprocessing script and data dictionary; the training notebook and model bundle; the three services with their tests; the Compose file and environment template; the workflows; the Ansible inventory and playbook; the EC2 set-up script; and the \LaTeX{} source of this paper. The commands below rebuild the processed data and run the complete platform and its end-to-end tests.
+
+\begin{lstlisting}
+git clone https://github.com/2shiraz/goemotions-devops
+cd goemotions-devops
+git checkout develop
+python dataset/scripts/preprocess.py   # 195,928 rows
+cp .env.example .env
+docker compose up -d --build --wait    # all 3 services
+tests/e2e/api_e2e.sh                   # API E2E suite
+cd frontend && npm ci && npx playwright install chromium
+npx playwright test && cd ..
+(cd ansible && ansible-playbook install_monitoring.yml)
+\end{lstlisting}
+
+\subsection{Verification of the delivered system}
+
+All four workflows of Table~\ref{tab:pipelines} pass on the \texttt{develop} branch. Table~\ref{tab:tests} counts the automated checks. The API end-to-end suite confirms that the deployed system returns the same labels as the notebook for the reference sentences. The measured deployment characteristics are listed in Table~\ref{tab:deployment}: a prediction that passes the frontend proxy, the PHP API, the inference service and the database completes in a median of \eLatMedian{} on the instance, on one of the smallest general-purpose instance types; the three containers together use about 133\,MiB of memory. Seen from a client in Pakistan, the median is \ePubLatMedian{}, almost all of which is network round-trip time to the Sydney region, since a trivial health check takes \ePubHealthMedian{}. The model therefore needs no specialised hardware. The complete API suite also passes on the deployed instance, and the browser suite passes against its public address.
+
+\begin{table}[t]
+\centering
+\caption{Automated checks run by the pipelines.}
+\label{tab:tests}
+\footnotesize
+\begin{tabular}{lp{80mm}r}
+\toprule
+Tier & Suite & Checks \\
+\midrule
+backend-php & PHPUnit unit and feature tests (in-memory database, fake inference client) & \eCountPhpunit{} \\
+backend-php & PHPStan level 8 static analysis & all files \\
+frontend & Vitest unit tests (services, guards, interceptor, pages) & \eCountVitest{} \\
+ml-service & pytest API and structure tests, notebook parity check & 9 \\
+full stack & API end-to-end assertions (curl) & \eCountApi{} \\
+full stack & Browser end-to-end tests (Playwright) & \eCountUi{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+

@@ -1,0 +1,99 @@
+\section{Methodology}
+\label{sec:method}
+
+This section describes the dataset, the preprocessing steps, the leakage-safe partitioning of the data, the text representation, the classifiers, the evaluation measures and the experimental setup. Each design decision is justified where it is introduced.
+
+\subsection{Dataset}
+
+The study uses the GoEmotions corpus~\cite{demszky2020goemotions} in its rater-level form, which contains 211{,}225 annotation rows and 37 columns describing 58{,}011 unique Reddit comments. Each row holds the comment text and identifier, the author name, the subreddit, identifiers of the parent post and comment, a creation timestamp, an anonymous rater identifier, a flag that the rater set when the example was too unclear to label, and 28 binary columns for the 27 emotions and the neutral category. A comment therefore appears once for each of its three to five raters, and the raters frequently disagree. The rater-level form was chosen over the aggregated release because it keeps every human judgement and allows the evaluation to account for the repeated structure explicitly. The corpus is distributed under the Apache 2.0 licence. The author column is removed during preprocessing, because it is not needed for the task and is personal information.
+
+\subsection{Preprocessing and target definition}
+
+Preprocessing proceeds in four steps, implemented in a single script that is part of the released repository so that the processed data can be regenerated exactly. In the first step, rows that the rater marked as very unclear are removed, together with rows in which no emotion was selected, since neither provides a usable label. In the second step, the comment text is normalised by a light cleaning procedure: HTML character entities are unescaped, URLs are replaced by the token \texttt{URL}, user mentions of the forms \texttt{@user} and \texttt{u/user} are replaced by \texttt{USER}, and runs of white space are collapsed. Stronger normalisation such as stemming, stop-word removal or lower-casing of emoticons was deliberately avoided. Negations, intensifiers and function words carry emotional meaning in short comments, and the effect of the light cleaning itself is measured in the ablation study.
+
+In the third step, the 28 emotion indicators of each row are mapped to the four sentiment groups proposed by Demszky et al.~\cite{demszky2020goemotions}. Let $\mathcal{G}_{\mathrm{pos}}$, $\mathcal{G}_{\mathrm{neg}}$, $\mathcal{G}_{\mathrm{amb}}$ and $\mathcal{G}_{\mathrm{neu}}$ denote the sets of emotions in the Positive (12 emotions), Negative (11), Ambiguous (confusion, curiosity, realization and surprise) and Neutral groups, and let $e_{i,j}\in\{0,1\}$ indicate that rater row $i$ selected emotion $j$. The score of group $g$ for row $i$ and the resulting label are
+\begin{equation}
+s_{i,g} = \sum_{j \in \mathcal{G}_g} e_{i,j}, \qquad
+y_i = \operatorname*{arg\,max}_{g} s_{i,g},
+\label{eq:target}
+\end{equation}
+and the row is kept only if the maximum is unique and positive. This rule turns each multi-label annotation into the single sentiment that the rater expressed most strongly. Rows whose top groups tie (11{,}886 rows, 5.7\,\% of the labelled rows) are removed rather than resolved arbitrarily, because a forced choice would inject label noise. After these steps, 195{,}928 rows describing 57{,}810 comments remain. The class distribution is shown in Table~\ref{tab:classes}. Ambiguous is the minority class with 10.7\,\% of the rows, which makes imbalance a central property of the task.
+
+\begin{table}[t]
+\centering
+\caption{Sentiment classes after preprocessing (195{,}928 annotation rows).}
+\label{tab:classes}
+\footnotesize
+\begin{tabular}{lrrp{62mm}}
+\toprule
+Class & Rows & Share & Emotions \\
+\midrule
+Positive  & 72{,}796 & 37.2\,\% & admiration, amusement, approval, caring, desire, excitement, gratitude, joy, love, optimism, pride, relief \\
+Neutral   & 55{,}298 & 28.2\,\% & neutral \\
+Negative  & 46{,}877 & 23.9\,\% & anger, annoyance, disappointment, disapproval, disgust, embarrassment, fear, grief, nervousness, remorse, sadness \\
+Ambiguous & 20{,}957 & 10.7\,\% & confusion, curiosity, realization, surprise \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Leakage-safe partitioning}
+
+Because every comment appears in several rater rows, a random partition of rows would place most test comments in the training data as well, and the model would be scored partly on sentences it had already seen~\cite{kaufman2012leakage,kapoor2023leakage}. The data are therefore partitioned by comment. Let $\mathcal{C}$ be the set of comment identifiers and let $c(i)$ be the comment of row $i$. A random subset $\mathcal{C}_{\mathrm{test}}\subset\mathcal{C}$ containing about 20\,\% of the rows is drawn with a fixed seed, and the partition is
+\begin{equation}
+\mathcal{D}_{\mathrm{test}} = \{\, i : c(i) \in \mathcal{C}_{\mathrm{test}} \,\}, \qquad
+\mathcal{D}_{\mathrm{train}} = \{\, i : c(i) \notin \mathcal{C}_{\mathrm{test}} \,\},
+\label{eq:split}
+\end{equation}
+so that $\{c(i): i\in\mathcal{D}_{\mathrm{train}}\}\cap\{c(i): i\in\mathcal{D}_{\mathrm{test}}\}=\emptyset$ holds by construction. Using \texttt{GroupShuffleSplit} with seed 42 gives 156{,}866 training rows from 46{,}248 comments and 39{,}062 test rows from 11{,}562 comments, with no comment in common. The test set is used only for the final comparison of models in Iteration~1 and for the leakage comparison in Iteration~4. Hyperparameter selection and ablations use partitions of the training data that are grouped in the same way.
+
+\subsection{Text representation}
+
+Each cleaned comment is represented by a TF-IDF vector over word unigrams and bigrams~\cite{salton1988term,manning2008ir}. For term $t$ in document $d$ with raw count $\mathrm{tf}(t,d)$, the sublinear term frequency, the smoothed inverse document frequency over $N$ training documents, and the weight are
+\begin{equation}
+\mathrm{tf}'(t,d) = 1 + \ln \mathrm{tf}(t,d), \qquad
+\mathrm{idf}(t) = \ln\frac{1+N}{1+\mathrm{df}(t)} + 1, \qquad
+w_{t,d} = \mathrm{tf}'(t,d)\cdot \mathrm{idf}(t),
+\label{eq:tfidf}
+\end{equation}
+where $\mathrm{df}(t)$ is the number of training documents that contain $t$. Each vector is then divided by its Euclidean norm~\cite{manning2008ir,pedregosa2011sklearn}. Bigrams were included because they capture negations and short phrases such as ``not good'' or ``thank you'', which unigrams cannot represent and which matter for sentiment~\cite{wang2012baselines}. The vocabulary is restricted to terms that occur in at least three training documents and in at most 98\,\% of them, and the 60{,}000 most frequent remaining terms are kept. This removes typographical noise and near-universal tokens while bounding the size of the model. The vectoriser is fitted on training data only, so test vocabulary never influences the representation. The sensitivity of each of these choices is measured in Iteration~3.
+
+\subsection{Classifiers}
+
+Four classifiers were selected to span a range of model complexity, each for a specific reason. The \emph{majority-class} baseline always predicts the most frequent class. It establishes the floor that any useful model must exceed and shows how misleading accuracy is under imbalance. \emph{Multinomial naive Bayes}~\cite{mccallum1998naive} models each class as a multinomial distribution over terms and predicts
+\begin{equation}
+\hat{y} = \operatorname*{arg\,max}_{k} \Big[\log P(k) + \sum_{t} w_{t,d}\,\log P(t \mid k)\Big],
+\label{eq:nb}
+\end{equation}
+with additively smoothed term probabilities ($\alpha=0.1$). It is the standard generative baseline for text and is known to be strong on short snippets~\cite{wang2012baselines}.
+
+\emph{Logistic regression} is a discriminative linear model that also yields class probabilities. It is trained one-versus-rest~\cite{rifkin2004defense}: for each class $k$ with targets $\tilde{y}_i\in\{-1,+1\}$, LIBLINEAR~\cite{fan2008liblinear} minimises
+\begin{equation}
+\min_{\mathbf{w}_k}\; \tfrac{1}{2}\lVert \mathbf{w}_k \rVert^2 + C \sum_{i} \gamma_{y_i} \log\!\left(1 + e^{-\tilde{y}_i \mathbf{w}_k^{\top}\mathbf{x}_i}\right).
+\label{eq:lr}
+\end{equation}
+The \emph{linear support vector machine}~\cite{cortes1995support} is the model favoured for sparse, high-dimensional text~\cite{joachims1998text,pang2002thumbs}. Its LIBLINEAR implementation~\cite{fan2008liblinear} minimises the squared hinge loss, again one-versus-rest:
+\begin{equation}
+\min_{\mathbf{w}_k}\; \tfrac{1}{2}\lVert \mathbf{w}_k \rVert^2 + C \sum_{i} \gamma_{y_i} \max\!\left(0,\, 1 - \tilde{y}_i \mathbf{w}_k^{\top}\mathbf{x}_i\right)^2,
+\label{eq:svm}
+\end{equation}
+and predicts $\hat{y}=\arg\max_k \mathbf{w}_k^{\top}\mathbf{x}$. In both linear models, $C$ controls the trade-off between fitting the data and keeping the weights small, and $\gamma_{y_i}$ reweights each example by its class to counter imbalance~\cite{he2009imbalanced}:
+\begin{equation}
+\gamma_k = \frac{n}{K\, n_k},
+\label{eq:weights}
+\end{equation}
+where $n$ is the number of training rows, $K=4$ the number of classes and $n_k$ the number of rows of class $k$. With this weighting, an error on an Ambiguous row costs about 2.3 times as much as an average error, and an error on a Positive row about 0.7 times as much. Transformer models were deliberately not part of the comparison. The aim of the study is a model that trains in seconds on a laptop, serves predictions in milliseconds on the smallest cloud instances and can be inspected weight by weight. A linear model meets all three requirements, and its quality is established rigorously below.
+
+\subsection{Evaluation measures}
+
+For class $k$ with $\mathrm{TP}_k$ true positives, $\mathrm{FP}_k$ false positives and $\mathrm{FN}_k$ false negatives, precision, recall and F1 are
+\begin{equation}
+P_k = \frac{\mathrm{TP}_k}{\mathrm{TP}_k+\mathrm{FP}_k}, \qquad
+R_k = \frac{\mathrm{TP}_k}{\mathrm{TP}_k+\mathrm{FN}_k}, \qquad
+F1_k = \frac{2P_kR_k}{P_k+R_k},
+\label{eq:f1}
+\end{equation}
+and the macro F1 is their unweighted mean $\frac{1}{K}\sum_k F1_k$~\cite{sokolova2009systematic}. Macro F1 is the primary measure because it gives the minority Ambiguous class the same influence as the majority Positive class. Accuracy and the support-weighted F1 are reported for completeness. The ranking quality of the class scores is measured by the area under the ROC curve, computed one-versus-rest for each class and averaged~\cite{fawcett2006roc}. To decide whether the difference between the two best models is real, a paired bootstrap~\cite{efron1993bootstrap} is used that respects the grouped structure of the test set: in each of 1{,}000 replicates, test comments (not rows) are resampled with replacement, and the macro F1 difference between the two models is computed on the rows of the sampled comments. The 2.5th and 97.5th percentiles of the replicate differences give a 95\,\% confidence interval.
+
+\subsection{Experimental setup}
+
+All experiments were run with Python 3.12, scikit-learn 1.6.1~\cite{pedregosa2011sklearn}, NumPy 2.2.6 and pandas 2.2.3 on a single laptop CPU, with every random seed fixed to 42. The training notebook, the preprocessing script and the experiment script are released with the paper, and the experiment script writes every result reported in Section~\ref{sec:results} to machine-readable files. The deployed model bundle was trained in the original notebook environment and stores the fitted vectoriser, classifier and label encoder together with the name of the cleaning procedure, so that the serving code can refuse a bundle whose preprocessing does not match its own.
