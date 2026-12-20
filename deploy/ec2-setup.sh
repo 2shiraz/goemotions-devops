@@ -45,6 +45,10 @@ if [ ! -f .env ]; then
   TOKEN="$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' || true)"
   PUBLIC_IP="$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4 || true)"
   PUBLIC_DNS="$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-hostname || true)"
+  # Small instances (t3.micro, ~1 GB RAM): one gunicorn worker for the ML model.
+  if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 1500 ]; then
+    sed -i 's/^ML_WORKERS=.*/ML_WORKERS=1/' .env
+  fi
   if [ -n "$PUBLIC_IP" ]; then
     sed -i "s#^CORS_ALLOWED_ORIGINS=.*#CORS_ALLOWED_ORIGINS=http://localhost,http://${PUBLIC_IP}${PUBLIC_DNS:+,http://$PUBLIC_DNS}#" .env
   fi
