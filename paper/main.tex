@@ -4,6 +4,17 @@
 \documentclass[preprint,12pt,authoryear=false]{elsarticle}
 
 \usepackage{amsmath,amssymb}
+\usepackage[letterpaper,left=1.6in,right=1.6in,top=1.3in,bottom=1.3in]{geometry}
+\usepackage{adjustbox}
+%% Article-style headings: "1  Introduction", "5.1  Iteration 1", justified body text
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\section}{0pt}{3.5ex plus 1ex minus .2ex}{2ex plus .2ex}
+\titleformat{\paragraph}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{}[.]
+\titlespacing*{\paragraph}{0pt}{1.5ex plus .5ex minus .2ex}{0.6em}
+\titlespacing*{\subsection}{0pt}{3ex plus 1ex minus .2ex}{1.5ex plus .2ex}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}

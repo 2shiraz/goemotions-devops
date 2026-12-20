@@ -38,6 +38,7 @@ Table~\ref{tab:literature} contrasts this study with the closest related work. T
 \label{tab:literature}
 \scriptsize
 \setlength{\tabcolsep}{2pt}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{>{\raggedright\arraybackslash}p{19mm}>{\raggedright\arraybackslash}p{16mm}>{\raggedright\arraybackslash}p{18mm}>{\raggedright\arraybackslash}p{18mm}>{\raggedright\arraybackslash}p{13mm}>{\raggedright\arraybackslash}p{12mm}>{\raggedright\arraybackslash}p{13mm}>{\raggedright\arraybackslash}p{16mm}}
 \toprule
 Study & Data & Task & Model & Leakage-safe split & Statistical test & Deployed / CI & Reported result \\
@@ -52,4 +53,5 @@ Pang et al.~\cite{pang2002thumbs} & Movie reviews & Polarity & NB, MaxEnt, SVM &
 \textbf{This work} & GoEmotions & 4 sentiment classes & Majority, NB, LR, linear SVM & Yes (grouped by comment, overlap 0) & Grouped bootstrap & Yes: 3-tier service, CI, E2E gate, EC2, Ansible & \rBestSummary{} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
