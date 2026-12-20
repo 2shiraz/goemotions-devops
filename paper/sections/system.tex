@@ -8,25 +8,25 @@ Figure~\ref{fig:architecture} shows the deployed system. Three containers share 
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  node distance=6mm and 5mm,
-  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=12mm, text width=23mm, fill=white},
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=17mm, text width=29mm, inner sep=2pt, fill=white},
   arr/.style={-{Stealth[length=2mm]}, thick},
-  lbl/.style={font=\scriptsize, align=center}
+  lbl/.style={font=\scriptsize\ttfamily, align=center, fill=white, inner sep=1pt}
 ]
-\node[box, fill=gray!10] (user) {Browser\\(public Internet)};
-\node[box, right=of user] (fe) {\textbf{frontend}\\Angular 22 + Nginx\\port 80};
-\node[box, right=of fe] (php) {\textbf{backend-php}\\PHP 8.4, Slim 4\\PHP-FPM + Nginx\\port 8080};
-\node[box, right=of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask\\Gunicorn, scikit-learn\\internal :5000};
-\node[box, below=10mm of php, fill=gray!10] (db) {SQLite volume\\users, tokens,\\predictions};
-\node[box, below=10mm of ml, fill=gray!10] (model) {Model bundle\\TF-IDF + LinearSVC};
-\draw[arr] (user) -- node[lbl, above]{HTTP} (fe);
-\draw[arr] (fe) -- node[lbl, above]{/api/*} (php);
-\draw[arr] (php) -- node[lbl, above]{POST\\/predict} (ml);
-\draw[arr] (php) -- (db);
-\draw[arr] (ml) -- (model);
+\node[box] (fe) {\textbf{frontend}\\Angular 22 + Nginx\\port 80};
+\node[box, right=15mm of fe] (php) {\textbf{backend-php}\\PHP 8.4, Slim 4\\PHP-FPM + Nginx\\port 8080};
+\node[box, right=15mm of php] (ml) {\textbf{ml-service}\\Python 3.12, Flask\\Gunicorn, scikit-learn\\internal port 5000};
+\node[box, below=9mm of php, fill=gray!10] (db) {\textbf{SQLite volume}\\users, tokens,\\predictions};
+\node[box, below=9mm of ml, fill=gray!10] (model) {\textbf{Model bundle}\\TF-IDF + LinearSVC};
+\node[box, above=16mm of fe, fill=gray!10] (user) {\textbf{Browser}\\public Internet};
+\draw[arr] (user) -- node[lbl, right=1mm, pos=0.3]{HTTP :80} (fe);
+\draw[arr] (fe) -- node[lbl, above=1mm]{/api/*} (php);
+\draw[arr] (php) -- node[lbl, above=1mm]{POST\\/predict} (ml);
+\draw[arr] (php) -- node[lbl, right=1mm]{PDO} (db);
+\draw[arr] (ml) -- node[lbl, right=1mm]{joblib} (model);
 \begin{scope}[on background layer]
-\node[draw, dashed, rounded corners, inner sep=3mm, fit=(fe)(php)(ml)(db)(model), label={[font=\scriptsize]below:Docker bridge network \texttt{goemotions-net} on Amazon EC2}] {};
+\node[draw, dashed, rounded corners, inner sep=4mm, fit=(fe)(php)(ml)(db)(model)] (net) {};
 \end{scope}
+\node[font=\scriptsize, anchor=north] at (net.south) {Docker bridge network \texttt{goemotions-net} on Amazon EC2 (\texttt{t3.micro})};
 \end{tikzpicture}
 \caption{Deployed architecture. Only the frontend and PHP ports are published; the inference service is internal.}
 \label{fig:architecture}

@@ -13,6 +13,7 @@ Table~\ref{tab:iter1} compares the four classifiers on the grouped test set of 3
 \label{tab:iter1}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lcccccccc}
 \toprule
 Model & Accuracy & P & R & Macro F1 & Weighted F1 & AUC & Train F1 & Fit (s) \\
@@ -20,6 +21,7 @@ Model & Accuracy & P & R & Macro F1 & Weighted F1 & AUC & Train F1 & Fit (s) \\
 \tablebody{table_iteration1}
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 The difference between the two best models is small enough that it must be tested. The grouped bootstrap of Section~\ref{sec:method} gives a mean macro F1 advantage of \rBootDiff{} for the SVM, with a 95\,\% confidence interval from \rBootLow{} to \rBootHigh{}. The interval contains zero, and the SVM is ahead in \rBootShare{} of the replicates. The SVM is therefore not significantly better than logistic regression in macro F1 at the 5\,\% level, and the two linear models should be regarded as equally accurate on this task. Table~\ref{tab:perclass-models} shows where they differ: the SVM is better on the Positive and Negative classes, while logistic regression is marginally better on Ambiguous and Neutral, which explains its slightly higher macro recall.
@@ -67,6 +69,7 @@ Table~\ref{tab:iter3} shows the effect of changing one decision at a time on a g
 \caption{Iteration 3: ablations of the SVM pipeline on a grouped validation set (20\,\% of the training comments). $\Delta$ is the change in macro F1 relative to the full configuration.}
 \label{tab:iter3}
 \scriptsize
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{p{62mm}rccc}
 \toprule
 Setting & Features & Macro F1 & $\Delta$ & Ambiguous F1 \\
@@ -74,6 +77,7 @@ Setting & Features & Macro F1 & $\Delta$ & Ambiguous F1 \\
 \tablebody{table_iteration3}
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
 Two decisions turn out not to matter. Replacing sublinear with raw term frequency changes macro F1 by +0.0012, and omitting the light text cleaning changes it by +0.0006. Both differences are below the fold-to-fold standard deviation of up to 0.004 observed in Iteration~2, so they are indistinguishable from noise. The cleaning step is nevertheless retained in the deployed pipeline because it removes user names and URLs, which are personal or volatile information that the model should not learn, and sublinear scaling is retained because it is the standard choice for short texts~\cite{manning2008ir} and the alternative brings no reliable benefit.

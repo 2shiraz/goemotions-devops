@@ -50,9 +50,11 @@ so that $\{c(i): i\in\mathcal{D}_{\mathrm{train}}\}\cap\{c(i): i\in\mathcal{D}_{
 
 Each cleaned comment is represented by a TF-IDF vector over word unigrams and bigrams~\cite{salton1988term,manning2008ir}. For term $t$ in document $d$ with raw count $\mathrm{tf}(t,d)$, the sublinear term frequency, the smoothed inverse document frequency over $N$ training documents, and the weight are
 \begin{equation}
-\mathrm{tf}'(t,d) = 1 + \ln \mathrm{tf}(t,d), \qquad
-\mathrm{idf}(t) = \ln\frac{1+N}{1+\mathrm{df}(t)} + 1, \qquad
-w_{t,d} = \mathrm{tf}'(t,d)\cdot \mathrm{idf}(t),
+\begin{aligned}
+\mathrm{tf}'(t,d) &= 1 + \ln \mathrm{tf}(t,d), \qquad
+\mathrm{idf}(t) = \ln\frac{1+N}{1+\mathrm{df}(t)} + 1,\\
+w_{t,d} &= \mathrm{tf}'(t,d)\cdot \mathrm{idf}(t),
+\end{aligned}
 \label{eq:tfidf}
 \end{equation}
 where $\mathrm{df}(t)$ is the number of training documents that contain $t$. Each vector is then divided by its Euclidean norm~\cite{manning2008ir,pedregosa2011sklearn}. Bigrams were included because they capture negations and short phrases such as ``not good'' or ``thank you'', which unigrams cannot represent and which matter for sentiment~\cite{wang2012baselines}. The vocabulary is restricted to terms that occur in at least three training documents and in at most 98\,\% of them, and the 60{,}000 most frequent remaining terms are kept. This removes typographical noise and near-universal tokens while bounding the size of the model. The vectoriser is fitted on training data only, so test vocabulary never influences the representation. The sensitivity of each of these choices is measured in Iteration~3.
