@@ -215,11 +215,9 @@ npx ng serve --proxy-config proxy.conf.json
 
 **Evidence (green runs on `develop`)**
 
-![GitHub Actions: all workflows green](docs/screenshots/ci-all-green.png)
+![GitHub Actions: Backend CI, Frontend CI, ML Service CI and Integration & E2E all green on develop](docs/screenshots/ci-all-green.png)
 
-| Backend CI | Frontend CI | Integration & E2E |
-|---|---|---|
-| ![](docs/screenshots/ci-backend.png) | ![](docs/screenshots/ci-frontend.png) | ![](docs/screenshots/ci-integration-e2e.png) |
+Live run history: [Actions on `develop`](https://github.com/2shiraz/goemotions-devops/actions?query=branch%3Adevelop)
 
 ---
 
@@ -241,7 +239,7 @@ npx ng serve --proxy-config proxy.conf.json
 
 | Type | Port | Source | Why |
 |---|---|---|---|
-| SSH | 22 | maintainer's IP only (/32) | Administration |
+| SSH | 22 | maintainer's IP only (/32, hidden in the screenshot) | Administration |
 | HTTP | 80 | 0.0.0.0/0 | Web UI, and the API via `/api` |
 | HTTPS | 443 | 0.0.0.0/0 | Reserved for TLS |
 
