@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService, apiErrorMessage } from '../core/api.service';
 import { PredictionRecord } from '../core/models';
@@ -8,7 +7,7 @@ import { ScoreBars } from '../shared/score-bars';
 
 @Component({
   selector: 'app-predict',
-  imports: [FormsModule, RouterLink, ScoreBars],
+  imports: [RouterLink, ScoreBars],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="page-head">
@@ -17,11 +16,11 @@ import { ScoreBars } from '../shared/score-bars';
       <p class="sub">Classifies a comment as {{ classes.join(' / ') }}. Every result is saved to your history.</p>
     </header>
 
-    <form (ngSubmit)="submit()" class="card">
+    <form novalidate (submit)="submit($event)" class="card">
       <label for="text">Comment text</label>
-      <textarea id="text" name="text" rows="5" required
-                [maxlength]="maxLength" placeholder="e.g. I am extremely proud and happy about this result!"
-                [ngModel]="text()" (ngModelChange)="text.set($event)"></textarea>
+      <textarea #textInput id="text" name="text" rows="5" required
+                [attr.maxlength]="maxLength" placeholder="e.g. I am extremely proud and happy about this result!"
+                [value]="text()" (input)="text.set(textInput.value)"></textarea>
       <div class="row">
         <span class="count">{{ charCount() }} / {{ maxLength }}</span>
         <button type="submit" [disabled]="loading()">{{ loading() ? 'Predicting…' : 'Predict sentiment' }}</button>
@@ -70,7 +69,8 @@ export class PredictPage {
     this.result.set(null);
   }
 
-  submit(): void {
+  submit(event?: Event): void {
+    event?.preventDefault();
     this.error.set('');
     this.result.set(null);
     const value = this.text().trim();

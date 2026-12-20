@@ -1,0 +1,95 @@
+# Pipeline 1: independent PHP backend CI.
+# Runs only when backend-php/ (or this file) changes, so a backend failure never
+# triggers or marks the frontend pipeline.
+name: Backend CI (PHP)
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths:
+      - "backend-php/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "backend-php/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend-php
+
+jobs:
+  build-test:
+    name: Lint, analyse, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: curl, mbstring, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer.json and composer.lock
+        run: composer validate --strict
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('backend-php/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Syntax check (php -l)
+        run: composer lint
+
+      - name: Static analysis (PHPStan level 8)
+        run: composer analyse
+
+      - name: Unit and feature tests (PHPUnit)
+        run: vendor/bin/phpunit --testdox
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-phpunit-report
+          path: backend-php/build/junit.xml
+
+      - name: Build production artifact
+        run: |
+          composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative
+          mkdir -p dist
+          tar -czf dist/backend-php-${{ github.sha }}.tar.gz composer.json composer.lock public src vendor docker
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-php-build
+          path: backend-php/dist/*.tar.gz
+          retention-days: 14
+
+  docker-image:
+    name: Build Docker image
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend-php image
+        working-directory: .
+        run: docker build -t goemotions/backend-php:ci-${{ github.sha }} backend-php
