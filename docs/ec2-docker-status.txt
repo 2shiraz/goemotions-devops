@@ -1,0 +1,30 @@
+$ docker compose ps
+NAME                       IMAGE                           COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+goemotions-backend-php-1   goemotions/backend-php:v1.0.0   "docker-php-entrypoi…"   backend-php   9 minutes ago   Up 9 minutes (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp, 9000/tcp
+goemotions-frontend-1      goemotions/frontend:v1.0.0      "/docker-entrypoint.…"   frontend      9 minutes ago   Up 9 minutes (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+goemotions-ml-service-1    goemotions/ml-service:v1.0.0    "sh -c 'exec gunicor…"   ml-service    9 minutes ago   Up 9 minutes (healthy)   5000/tcp
+
+$ docker images goemotions/*
+REPOSITORY               TAG       SIZE
+goemotions/frontend      latest    93MB
+goemotions/frontend      v1.0.0    93MB
+goemotions/ml-service    latest    584MB
+goemotions/ml-service    v1.0.0    584MB
+goemotions/backend-php   latest    136MB
+goemotions/backend-php   v1.0.0    136MB
+
+$ docker stats --no-stream
+NAME                       CPU %     MEM USAGE / LIMIT
+goemotions-frontend-1      0.00%     8.094MiB / 909.4MiB
+goemotions-backend-php-1   6.31%     23.77MiB / 909.4MiB
+goemotions-ml-service-1    4.11%     100.6MiB / 909.4MiB
+
+$ docker network inspect goemotions-net (containers)
+goemotions-ml-service-1 172.18.0.2/16
+goemotions-frontend-1 172.18.0.4/16
+goemotions-backend-php-1 172.18.0.3/16
+
+$ free -m
+               total        used        free      shared  buff/cache   available
+Mem:             909         477         135           5         433         431
+Swap:           2047         143        1904
